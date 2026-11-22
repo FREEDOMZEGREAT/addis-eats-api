@@ -1,0 +1,18 @@
+### Health
+GET http://localhost:8080/health
+
+### Get all dishes
+GET http://localhost:8080/menu
+
+### Get one dish
+GET http://localhost:8080/menu/d2
+
+### Create an order
+POST http://localhost:8080/orders
+Content-Type: application/json
+
+{
+  "area": "Bole",
+  "phone": "0911223344",
+  "dish_ids": ["d1", "d2"]
+}
