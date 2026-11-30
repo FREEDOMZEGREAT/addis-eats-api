@@ -9,7 +9,7 @@ import (
 type MemoryStore struct {
 	mu     sync.RWMutex
 	orders map[string]Order
-	seq    int   // for generating sequential IDs
+	seq    int // for generating sequential IDs
 }
 
 func NewMemoryStore() *MemoryStore {
