@@ -1,49 +1,74 @@
 package menu
 
-import "sync"
+import (
+	"sort"
+	"strings"
+	"sync"
+)
 
-// MemoryStore is a thread-safe in-memory implementation of a dish store.
-// It satisfies the DishReader interface declared in the api package.
 type MemoryStore struct {
 	mu     sync.RWMutex
-	dishes map[string]Dish
+	dishes []Dish
 }
 
-// NewMemoryStore initializes the store with the seed dishes.
-func NewMemoryStore() *MemoryStore {
-	seeds := seedDishes()
-	store := &MemoryStore{
-		dishes: make(map[string]Dish, len(seeds)),
+// NewMemoryStore initializes the 8 standard Addis Eats dishes.
+func NewMemoryStore() DishReader {
+	return &MemoryStore{
+		dishes: []Dish{
+			{ID: "d1", Name: "Doro Wat", PriceSantim: 2500, IsFasting: false},
+			{ID: "d2", Name: "Tibs", PriceSantim: 2000, IsFasting: false},
+			{ID: "d3", Name: "Shiro", PriceSantim: 800, IsFasting: true},
+			{ID: "d4", Name: "Misir Wat", PriceSantim: 200, IsFasting: true},
+			{ID: "d5", Name: "Kitfo", PriceSantim: 800, IsFasting: false},
+			{ID: "d6", Name: "Fasolia", PriceSantim: 500, IsFasting: true},
+			{ID: "d7", Name: "Beyaynetu", PriceSantim: 250, IsFasting: true},
+			{ID: "d8", Name: "Gored Gored", PriceSantim: 1500, IsFasting: false},
+		},
 	}
-	for _, d := range seeds {
-		store.dishes[d.ID] = d
-	}
-	return store
 }
 
-// All returns every dish in the store.
-// Returns an empty slice (never nil) if the store is empty.
 func (s *MemoryStore) All() ([]Dish, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	// Pre-allocate with the exact capacity we know we need.
-	// make(..., 0, n) produces a non-nil slice that marshals as [] not null.
-	result := make([]Dish, 0, len(s.dishes))
-	for _, d := range s.dishes {
-		result = append(result, d)
-	}
-	return result, nil
+	return s.Filter(Query{Sort: "name"})
 }
 
-// ByID returns the dish with the given ID, or ErrNotFound.
 func (s *MemoryStore) ByID(id string) (Dish, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	d, ok := s.dishes[id]
-	if !ok {
-		return Dish{}, ErrNotFound
+	for _, d := range s.dishes {
+		if d.ID == id {
+			return d, nil
+		}
 	}
-	return d, nil
+	return Dish{}, ErrNotFound
+}
+func (s *MemoryStore) Filter(q Query) ([]Dish, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var filtered []Dish
+	for _, d := range s.dishes {
+		if q.Fasting != nil && d.IsFasting != *q.Fasting {
+			continue
+		}
+		filtered = append(filtered, d)
+	}
+	if filtered == nil {
+		filtered = make([]Dish, 0)
+	}
+	sort.Slice(filtered, func(i, j int) bool {
+		switch q.Sort {
+		case "-name":
+			return strings.Compare(filtered[i].Name, filtered[j].Name) > 0
+		case "price":
+			return filtered[i].PriceSantim < filtered[j].PriceSantim
+		case "-price":
+			return filtered[i].PriceSantim > filtered[j].PriceSantim
+		case "name":
+			fallthrough
+		default:
+			return strings.Compare(filtered[i].Name, filtered[j].Name) < 0
+		}
+	})
+	return filtered, nil
 }
