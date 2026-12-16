@@ -6,6 +6,7 @@ import (
 
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/delivery"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/validator"
 )
 
 var (
@@ -24,13 +25,19 @@ type Order struct {
 	PlacedAt    time.Time   `json:"placed_at"`
 }
 
-func New(area, phone string, items []menu.Dish) Order {
+func New(area, phone string, items []menu.Dish) (Order, error) {
+	if len(items) == 0 {
+		return Order{}, &validator.Error{Fields: map[string]string{
+			"dish_ids": "must not be empty",
+		}}
+	}
+
 	return Order{
 		Area:   area,
 		Phone:  phone,
 		Items:  items,
 		Status: Placed,
-	}
+	}, nil
 }
 
 // ComputeTotal calculates pricing rules and populates the TotalSantim struct field.

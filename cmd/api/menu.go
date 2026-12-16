@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"math"
 	"net/http"
 
@@ -52,7 +51,7 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	}
 	dishes, total, err := app.dishes.Page(q, page, limit)
 	if err != nil {
-		app.serverError(w, err)
+		app.handleError(w, err)
 		return
 	}
 
@@ -87,13 +86,10 @@ func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dish, err := app.dishes.ByID(id)
-	switch {
-	case errors.Is(err, menu.ErrNotFound):
-		app.notFound(w, "dish not found")
-	case err != nil:
-		app.serverError(w, err)
-	default:
-		w.Header().Set("Cache-Control", "public, max-age=60")
-		writeJSON(w, http.StatusOK, envelope{"data": dish})
+	if err != nil {
+		app.handleError(w, err)
+		return
 	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	writeJSON(w, http.StatusOK, envelope{"data": dish})
 }

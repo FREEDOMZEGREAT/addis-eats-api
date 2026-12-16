@@ -13,6 +13,14 @@ var feeTable = map[string]int{
 	"Gerji":     3500,
 }
 
+func ServedAreas() []string {
+	areas := make([]string, 0, len(feeTable))
+	for area := range feeTable {
+		areas = append(areas, area)
+	}
+	return areas
+}
+
 func FeeSantim(area string) (int, error) {
 	fee, ok := feeTable[area]
 	if !ok {

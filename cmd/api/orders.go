@@ -2,11 +2,41 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
+	"io"
 	"net/http"
+	"strings"
 
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/delivery"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/validator"
 )
+
+type createOrderRequest struct {
+	Area    string   `json:"area"`
+	Phone   string   `json:"phone"`
+	DishIDs []string `json:"dish_ids"`
+}
+
+func (in *createOrderRequest) Normalise() {
+	in.Area = strings.TrimSpace(in.Area)
+	phone := strings.NewReplacer(" ", "", "-", "").Replace(strings.TrimSpace(in.Phone))
+	phone = strings.TrimPrefix(phone, "+251")
+	phone = strings.TrimPrefix(phone, "251")
+	if !strings.HasPrefix(phone, "0") && len(phone) == 9 {
+		phone = "0" + phone
+	}
+	in.Phone = phone
+}
+
+func (in createOrderRequest) Validate(v *validator.Validator) {
+	v.Check(in.Phone != "", "phone", "must be provided")
+	v.Check(validator.Matches(in.Phone, validator.PhoneRx), "phone", "must be a valid TeleBirr number")
+	v.Check(in.Area != "", "area", "must be provided")
+	v.Check(validator.In(in.Area, delivery.ServedAreas()...), "area", "must be a served delivery area")
+	v.Check(len(in.DishIDs) > 0, "dish_ids", "must not be empty")
+	v.Check(len(in.DishIDs) <= 50, "dish_ids", "must not contain more than 50 items")
+	v.Check(validator.Unique(in.DishIDs), "dish_ids", "must not contain duplicates")
+}
 
 type patchOrderRequest struct {
 	Status *order.Status `json:"status"`
@@ -19,6 +49,7 @@ func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
 	var input patchOrderRequest
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
@@ -26,21 +57,23 @@ func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 		app.badRequest(w, "malformed JSON payload")
 		return
 	}
-	if input.Status == nil {
-		app.badRequest(w, "status field is required for patch")
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		app.badRequest(w, "malformed JSON payload")
+		return
+	}
+	v := validator.New()
+	v.Check(input.Status != nil, "status", "must be provided")
+	if !v.Valid() {
+		app.handleError(w, &validator.Error{Fields: v.Errors})
 		return
 	}
 
 	updatedOrder, err := app.orders.UpdateStatus(id, *input.Status)
-	switch {
-	case errors.Is(err, order.ErrNotFound):
-		app.notFound(w, "order not found")
-	case errors.Is(err, order.ErrIllegalTransition):
-		app.conflict(w, err.Error())
-	case err != nil:
-		app.serverError(w, err)
-	default:
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, envelope{"data": updatedOrder})
+	if err != nil {
+		app.handleError(w, err)
+		return
 	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, envelope{"data": updatedOrder})
 }

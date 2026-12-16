@@ -44,7 +44,7 @@ func (app *application) conflict(w http.ResponseWriter, msg string) {
 }
 func readID(r *http.Request) (string, error) {
 	id := r.PathValue("id")
-	if id == "" || len(id) > 32 {
+	if id == "" || len(id) > 64 {
 		return "", errInvalidID
 	}
 	for _, r := range id {
