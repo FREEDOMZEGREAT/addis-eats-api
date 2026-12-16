@@ -18,6 +18,12 @@ Malformed JSON and unknown fields return 400. Valid JSON with invalid values (su
 
 Order phone numbers are normalised before validation; for example, `+251 911 223344` is stored as `0911223344`. Order requests require a served area, between 1 and 50 unique dish IDs, and a valid Ethiopian mobile number.
 
+## Middleware
+
+Requests pass through panic recovery, request ID assignment, access logging, security headers, CORS, and then routing. Each response includes an `X-Request-Id`; request logs include the method, path, status, duration, and request ID.
+
+Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins, for example `http://localhost:3000,https://addiseats.et`. Origins not on the list receive no `Access-Control-Allow-Origin` header. Allowed preflight requests return 204.
+
 ## Run
 
 ```bash

@@ -1,0 +1,105 @@
+package main
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestRecoverPanicKeepsServerAvailableAndLogsActualStatus(t *testing.T) {
+	var logs bytes.Buffer
+	app := newTestApplication()
+	app.logger.SetOutput(&logs)
+	handler := chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/panic" {
+			panic("test panic")
+		}
+		_, _ = w.Write([]byte("ok"))
+	}), app.recoverPanic, app.requestID, app.logRequest)
+
+	panicRequest := httptest.NewRequest(http.MethodGet, "/panic", nil)
+	panicRequest.Header.Set("X-Request-Id", "bad id*123")
+	panicResponse := httptest.NewRecorder()
+	handler.ServeHTTP(panicResponse, panicRequest)
+	if panicResponse.Code != http.StatusInternalServerError {
+		t.Fatalf("panic status = %d, want %d", panicResponse.Code, http.StatusInternalServerError)
+	}
+	if panicResponse.Header().Get("Connection") != "close" {
+		t.Fatal("panic response must close the connection")
+	}
+	if got := panicResponse.Header().Get("X-Request-Id"); got != "badid123" {
+		t.Fatalf("sanitized request ID = %q, want %q", got, "badid123")
+	}
+	if !strings.Contains(logs.String(), "GET /panic 500") || !strings.Contains(logs.String(), "badid123") {
+		t.Fatalf("panic request was not logged with its status and request ID: %q", logs.String())
+	}
+
+	okResponse := httptest.NewRecorder()
+	handler.ServeHTTP(okResponse, httptest.NewRequest(http.MethodGet, "/ok", nil))
+	if okResponse.Code != http.StatusOK || okResponse.Body.String() != "ok" {
+		t.Fatalf("server did not continue after panic: (%d, %q)", okResponse.Code, okResponse.Body.String())
+	}
+}
+
+func TestCorsPreflightAndSecurityHeaders(t *testing.T) {
+	app := newTestApplication()
+	app.config.origins = parseOrigins(" https://client.example, ,http://localhost:3000 ")
+	called := false
+	handler := chain(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		called = true
+	}), app.recoverPanic, app.requestID, app.logRequest, app.secureHeaders, app.enableCORS)
+
+	request := httptest.NewRequest(http.MethodOptions, "/api/v1/orders", nil)
+	request.Header.Set("Origin", "https://client.example")
+	request.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	request.Header.Set("Access-Control-Request-Headers", "content-type")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("preflight status = %d, want %d", response.Code, http.StatusNoContent)
+	}
+	if called {
+		t.Fatal("preflight should not reach the route handler")
+	}
+	if got := response.Header().Get("Access-Control-Allow-Origin"); got != "https://client.example" {
+		t.Fatalf("allow-origin = %q", got)
+	}
+	if !strings.Contains(response.Header().Get("Access-Control-Allow-Methods"), "POST") {
+		t.Fatal("preflight response does not allow POST")
+	}
+	if got := response.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q", got)
+	}
+	if got := response.Header().Get("X-Frame-Options"); got != "DENY" {
+		t.Fatalf("X-Frame-Options = %q", got)
+	}
+	if got := response.Header().Get("Referrer-Policy"); got != "no-referrer" {
+		t.Fatalf("Referrer-Policy = %q", got)
+	}
+}
+
+func TestCorsDoesNotAllowUnlistedOrigin(t *testing.T) {
+	app := newTestApplication()
+	app.config.origins = []string{"https://client.example"}
+	handler := app.enableCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/menu", nil)
+	request.Header.Set("Origin", "https://unlisted.example")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("unlisted origin request status = %d, want %d", response.Code, http.StatusOK)
+	}
+	if got := response.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("unlisted origin received allow-origin %q", got)
+	}
+	if !strings.Contains(response.Header().Get("Vary"), "Origin") {
+		t.Fatal("CORS response must vary by Origin")
+	}
+}

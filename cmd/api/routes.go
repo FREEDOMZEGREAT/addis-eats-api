@@ -16,8 +16,26 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/orders/{id}", app.showOrder)
 	mux.HandleFunc("PATCH /api/v1/orders/{id}", app.patchOrder)
 	mux.HandleFunc("/", app.notFoundRoute)
-	return mux
+
+	// Execution order: recovery, request ID, logging, security headers, CORS, router.
+	return chain(mux,
+		app.recoverPanic,
+		app.requestID,
+		app.logRequest,
+		app.secureHeaders,
+		app.enableCORS,
+	)
 }
+
+type middleware func(http.Handler) http.Handler
+
+func chain(h http.Handler, middleware ...middleware) http.Handler {
+	for i := len(middleware) - 1; i >= 0; i-- {
+		h = middleware[i](h)
+	}
+	return h
+}
+
 func (app *application) notFoundRoute(w http.ResponseWriter, r *http.Request) {
 	app.notFound(w, "the requested resource was not found")
 }

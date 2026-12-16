@@ -12,8 +12,13 @@ import (
 
 type application struct {
 	logger *log.Logger
+	config config
 	dishes menu.DishReader
 	orders order.Store
+}
+
+type config struct {
+	origins []string
 }
 
 func main() {
@@ -21,6 +26,9 @@ func main() {
 
 	app := &application{
 		logger: logger,
+		config: config{
+			origins: parseOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
+		},
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
 	}
