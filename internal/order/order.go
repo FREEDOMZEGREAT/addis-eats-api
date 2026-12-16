@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	ErrEmptyOrder = errors.New("order must contain at least one item")
-	ErrNotFound   = errors.New("order not found")
+	ErrEmptyOrder        = errors.New("order must contain at least one item")
+	ErrNotFound          = errors.New("order not found")
+	ErrIllegalTransition = errors.New("illegal status transition")
 )
 
 type Order struct {

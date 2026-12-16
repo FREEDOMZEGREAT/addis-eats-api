@@ -38,6 +38,10 @@ func (app *application) notFound(w http.ResponseWriter, msg string) {
 func (app *application) badRequest(w http.ResponseWriter, msg string) {
 	writeError(w, http.StatusBadRequest, msg)
 }
+
+func (app *application) conflict(w http.ResponseWriter, msg string) {
+	writeError(w, http.StatusConflict, msg)
+}
 func readID(r *http.Request) (string, error) {
 	id := r.PathValue("id")
 	if id == "" || len(id) > 32 {
@@ -55,6 +59,18 @@ func readString(qs url.Values, key, defaultValue string) string {
 		return v
 	}
 	return defaultValue
+}
+
+func readInt(qs url.Values, key string, defaultValue int) (int, bool) {
+	v := qs.Get(key)
+	if v == "" {
+		return defaultValue, true
+	}
+	i, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, false
+	}
+	return i, true
 }
 func readBool(qs url.Values, key string, defaultValue bool) (bool, bool) {
 	v := qs.Get(key)
