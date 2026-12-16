@@ -24,5 +24,6 @@ var SortFields = []string{"name", "-name", "price", "-price"}
 type DishReader interface {
 	All() ([]Dish, error)
 	ByID(id string) (Dish, error)
-	Filter(q Query) ([]Dish, error)
+	Page(q Query, page, limit int) ([]Dish, int, error)
+	ETag(q Query) string
 }

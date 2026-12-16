@@ -10,8 +10,9 @@ import (
 
 type Store interface {
 	Create(o *Order) error
-	ByID(id string) (Order, error)
 	All() ([]Order, error)
+	ByID(id string) (Order, error)
+	UpdateStatus(id string, newStatus Status) (Order, error)
 }
 
 type MemoryStore struct {
@@ -64,4 +65,22 @@ func (s *MemoryStore) All() ([]Order, error) {
 		orders = append(orders, *o)
 	}
 	return orders, nil
+}
+
+func (s *MemoryStore) UpdateStatus(id string, newStatus Status) (Order, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	o, ok := s.orders[id]
+	if !ok {
+		return Order{}, ErrNotFound
+	}
+
+	// Verify workflow transition rules
+	if !o.Status.CanTransitionTo(newStatus) {
+		return Order{}, fmt.Errorf("cannot transition from %s to %s: %w", o.Status, newStatus, ErrIllegalTransition)
+	}
+
+	o.Status = newStatus
+	return *o, nil
 }
