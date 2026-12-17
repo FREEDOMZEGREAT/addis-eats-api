@@ -1,0 +1,403 @@
+basePath: /
+definitions:
+  main.DishListMeta:
+    properties:
+      filters:
+        additionalProperties: {}
+        type: object
+      limit:
+        type: integer
+      page:
+        type: integer
+      pages:
+        type: integer
+      sort:
+        type: string
+      total:
+        type: integer
+    type: object
+  main.DishListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/menu.Dish'
+        type: array
+      meta:
+        $ref: '#/definitions/main.DishListMeta'
+    type: object
+  main.DishResponse:
+    properties:
+      data:
+        $ref: '#/definitions/menu.Dish'
+    type: object
+  main.ErrorDetail:
+    properties:
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        type: string
+      request_id:
+        type: string
+    type: object
+  main.ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/main.ErrorDetail'
+    type: object
+  main.OrderListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/main.OrderSchema'
+        type: array
+    type: object
+  main.OrderResponse:
+    properties:
+      data:
+        $ref: '#/definitions/main.OrderSchema'
+    type: object
+  main.OrderSchema:
+    properties:
+      area:
+        type: string
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/menu.Dish'
+        type: array
+      phone:
+        type: string
+      placed_at:
+        format: date-time
+        type: string
+      status:
+        enum:
+        - placed
+        - accepted
+        - cooking
+        - on_the_way
+        - delivered
+        type: string
+      total_santim:
+        type: integer
+    type: object
+  main.PatchOrderRequestSchema:
+    properties:
+      status:
+        enum:
+        - placed
+        - accepted
+        - cooking
+        - on_the_way
+        - delivered
+        type: string
+    type: object
+  main.createOrderRequest:
+    properties:
+      area:
+        type: string
+      dish_ids:
+        items:
+          type: string
+        type: array
+      phone:
+        type: string
+    type: object
+  menu.Dish:
+    properties:
+      id:
+        type: string
+      is_fasting:
+        type: boolean
+      name:
+        type: string
+      price_santim:
+        type: integer
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: Food delivery API for Addis Ababa.
+  title: Addis Eats API
+  version: "1.0"
+paths:
+  /api/v1/dishes:
+    get:
+      description: Returns a paginated dish list, optionally filtered by fasting status.
+      parameters:
+      - description: Filter fasting dishes
+        in: query
+        name: fasting
+        type: boolean
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size (maximum 100)
+        in: query
+        name: page_size
+        type: integer
+      - description: Sort field
+        enum:
+        - name
+        - -name
+        - price
+        - -price
+        in: query
+        name: sort
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: List dishes
+      tags:
+      - dishes
+  /api/v1/dishes/{id}:
+    get:
+      parameters:
+      - description: Dish ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Get a dish
+      tags:
+      - dishes
+  /api/v1/health:
+    get:
+      description: Returns plain-text "ok" when the API is available.
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: ok
+          schema:
+            type: string
+      summary: Health check
+      tags:
+      - health
+  /api/v1/menu:
+    get:
+      description: Returns a paginated dish list, optionally filtered by fasting status.
+      parameters:
+      - description: Filter fasting dishes
+        in: query
+        name: fasting
+        type: boolean
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size (maximum 100)
+        in: query
+        name: page_size
+        type: integer
+      - description: Sort field
+        enum:
+        - name
+        - -name
+        - price
+        - -price
+        in: query
+        name: sort
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: List dishes
+      tags:
+      - dishes
+  /api/v1/menu/{id}:
+    get:
+      parameters:
+      - description: Dish ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Get a dish
+      tags:
+      - dishes
+  /api/v1/orders:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OrderListResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: List orders
+      tags:
+      - orders
+    post:
+      consumes:
+      - application/json
+      description: Places an order using menu dish IDs. Phone numbers are normalized
+        before validation.
+      parameters:
+      - description: Order details
+        in: body
+        name: order
+        required: true
+        schema:
+          $ref: '#/definitions/main.createOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/main.OrderResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Create an order
+      tags:
+      - orders
+  /api/v1/orders/{id}:
+    get:
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OrderResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Get an order
+      tags:
+      - orders
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New order status
+        in: body
+        name: status
+        required: true
+        schema:
+          $ref: '#/definitions/main.PatchOrderRequestSchema'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OrderResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Update an order status
+      tags:
+      - orders
+swagger: "2.0"

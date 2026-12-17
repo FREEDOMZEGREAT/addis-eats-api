@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 type contextKey string
 
 const requestIDKey contextKey = "requestID"
+const loggerKey contextKey = "logger"
 
 func requestIDFrom(r *http.Request) string {
 	id, ok := r.Context().Value(requestIDKey).(string)
@@ -23,10 +25,19 @@ func requestIDFrom(r *http.Request) string {
 	return id
 }
 
+func loggerFrom(r *http.Request) *slog.Logger {
+	logger, ok := r.Context().Value(loggerKey).(*slog.Logger)
+	if !ok || logger == nil {
+		return slog.Default()
+	}
+	return logger
+}
+
 type statusWriter struct {
 	http.ResponseWriter
 	status      int
 	wroteHeader bool
+	written     int
 }
 
 func (sw *statusWriter) WriteHeader(code int) {
@@ -42,7 +53,9 @@ func (sw *statusWriter) Write(b []byte) (int, error) {
 	if !sw.wroteHeader {
 		sw.WriteHeader(http.StatusOK)
 	}
-	return sw.ResponseWriter.Write(b)
+	n, err := sw.ResponseWriter.Write(b)
+	sw.written += n
+	return n, err
 }
 
 func (app *application) recoverPanic(next http.Handler) http.Handler {
@@ -52,8 +65,12 @@ func (app *application) recoverPanic(next http.Handler) http.Handler {
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				sw.Header().Set("Connection", "close")
-				app.serverError(sw, fmt.Errorf("panic: %v", recovered))
-				app.logRequestLine(r.Method, r.URL.Path, sw.status, time.Since(start), sw.Header().Get("X-Request-Id"))
+				requestID := sw.Header().Get("X-Request-Id")
+				ctx := context.WithValue(r.Context(), requestIDKey, requestID)
+				ctx = context.WithValue(ctx, loggerKey, app.logger.With("request_id", requestID))
+				recoveredRequest := r.WithContext(ctx)
+				app.serverError(sw, recoveredRequest, fmt.Errorf("panic: %v", recovered))
+				app.logRequestLine(recoveredRequest, sw, time.Since(start))
 			}
 		}()
 		next.ServeHTTP(sw, r)
@@ -67,13 +84,14 @@ func (app *application) requestID(next http.Handler) http.Handler {
 			var err error
 			id, err = newRequestID()
 			if err != nil {
-				app.serverError(w, err)
+				app.serverError(w, r, err)
 				return
 			}
 		}
 
 		w.Header().Set("X-Request-Id", id)
 		ctx := context.WithValue(r.Context(), requestIDKey, id)
+		ctx = context.WithValue(ctx, loggerKey, app.logger.With("request_id", id))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -86,12 +104,21 @@ func (app *application) logRequest(next http.Handler) http.Handler {
 			sw = &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		}
 		next.ServeHTTP(sw, r)
-		app.logRequestLine(r.Method, r.URL.Path, sw.status, time.Since(start), requestIDFrom(r))
+		app.logRequestLine(r, sw, time.Since(start))
 	})
 }
 
-func (app *application) logRequestLine(method, path string, status int, duration time.Duration, id string) {
-	app.logger.Printf("%s %s %d %s %s", method, path, status, duration.Round(time.Millisecond), id)
+func (app *application) logRequestLine(r *http.Request, sw *statusWriter, duration time.Duration) {
+	if r.URL.Path == "/api/v1/health" {
+		return
+	}
+	loggerFrom(r).Info("request completed",
+		"method", r.Method,
+		"path", r.URL.Path,
+		"status", sw.status,
+		"duration_ms", duration.Milliseconds(),
+		"bytes", sw.written,
+	)
 }
 
 func (app *application) secureHeaders(next http.Handler) http.Handler {

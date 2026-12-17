@@ -42,10 +42,24 @@ type patchOrderRequest struct {
 	Status *order.Status `json:"status"`
 }
 
+// patchOrder godoc
+// @Summary Update an order status
+// @Tags orders
+// @Accept json
+// @Produce json
+// @Param id path string true "Order ID"
+// @Param status body PatchOrderRequestSchema true "New order status"
+// @Success 200 {object} OrderResponse
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/orders/{id} [patch]
 func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
-		app.notFound(w, "order not found")
+		app.notFound(w, r, "order not found")
 		return
 	}
 
@@ -54,23 +68,23 @@ func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil {
-		app.badRequest(w, "malformed JSON payload")
+		app.badRequest(w, r, "malformed JSON payload")
 		return
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		app.badRequest(w, "malformed JSON payload")
+		app.badRequest(w, r, "malformed JSON payload")
 		return
 	}
 	v := validator.New()
 	v.Check(input.Status != nil, "status", "must be provided")
 	if !v.Valid() {
-		app.handleError(w, &validator.Error{Fields: v.Errors})
+		app.handleError(w, r, &validator.Error{Fields: v.Errors})
 		return
 	}
 
 	updatedOrder, err := app.orders.UpdateStatus(id, *input.Status)
 	if err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 

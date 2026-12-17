@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,6 +40,30 @@ func TestVersionedHealthAndMenuRoutes(t *testing.T) {
 	}
 }
 
+func TestSwaggerUIAndDocumentAreServed(t *testing.T) {
+	handler := newTestApplication().routes()
+	uiResponse := httptest.NewRecorder()
+	handler.ServeHTTP(uiResponse, httptest.NewRequest(http.MethodGet, "/swagger/index.html", nil))
+	if uiResponse.Code != http.StatusOK {
+		t.Fatalf("GET /swagger/index.html status = %d, want %d", uiResponse.Code, http.StatusOK)
+	}
+
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/swagger/doc.json", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET /swagger/doc.json status = %d, want %d", response.Code, http.StatusOK)
+	}
+	var document struct {
+		Paths map[string]json.RawMessage `json:"paths"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil {
+		t.Fatalf("decode Swagger document: %v", err)
+	}
+	if len(document.Paths) < 6 {
+		t.Fatalf("Swagger document has %d paths, want all documented API paths", len(document.Paths))
+	}
+}
+
 func TestCreateOrderValidationAndPhoneNormalisation(t *testing.T) {
 	handler := newTestApplication().routes()
 
@@ -53,7 +77,8 @@ func TestCreateOrderValidationAndPhoneNormalisation(t *testing.T) {
 
 	var invalidBody struct {
 		Error struct {
-			Fields map[string]string `json:"fields"`
+			Fields    map[string]string `json:"fields"`
+			RequestID string            `json:"request_id"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &invalidBody); err != nil {
@@ -61,6 +86,9 @@ func TestCreateOrderValidationAndPhoneNormalisation(t *testing.T) {
 	}
 	if len(invalidBody.Error.Fields) != 3 {
 		t.Fatalf("validation fields = %#v, want 3 field errors", invalidBody.Error.Fields)
+	}
+	if invalidBody.Error.RequestID == "" || invalidBody.Error.RequestID != response.Header().Get("X-Request-Id") {
+		t.Fatalf("validation request ID = %q, header = %q", invalidBody.Error.RequestID, response.Header().Get("X-Request-Id"))
 	}
 
 	request = httptest.NewRequest(http.MethodPost, "/api/v1/orders",
@@ -127,7 +155,7 @@ func TestIllegalOrderTransitionReturnsConflict(t *testing.T) {
 
 func newTestApplication() *application {
 	return &application{
-		logger: log.New(io.Discard, "", 0),
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
 	}

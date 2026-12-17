@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +13,7 @@ import (
 func TestRecoverPanicKeepsServerAvailableAndLogsActualStatus(t *testing.T) {
 	var logs bytes.Buffer
 	app := newTestApplication()
-	app.logger.SetOutput(&logs)
+	app.logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	handler := chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/panic" {
 			panic("test panic")
@@ -32,8 +34,25 @@ func TestRecoverPanicKeepsServerAvailableAndLogsActualStatus(t *testing.T) {
 	if got := panicResponse.Header().Get("X-Request-Id"); got != "badid123" {
 		t.Fatalf("sanitized request ID = %q, want %q", got, "badid123")
 	}
-	if !strings.Contains(logs.String(), "GET /panic 500") || !strings.Contains(logs.String(), "badid123") {
-		t.Fatalf("panic request was not logged with its status and request ID: %q", logs.String())
+	var logEntries []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("decode structured log entry %q: %v", line, err)
+		}
+		logEntries = append(logEntries, entry)
+	}
+	if len(logEntries) != 2 {
+		t.Fatalf("got %d structured log entries, want error and completion entries: %q", len(logEntries), logs.String())
+	}
+	if logEntries[0]["request_id"] != "badid123" || logEntries[1]["request_id"] != "badid123" {
+		t.Fatalf("log entries do not share request ID: %#v", logEntries)
+	}
+	if logEntries[0]["msg"] != "server error" || logEntries[1]["msg"] != "request completed" {
+		t.Fatalf("unexpected structured log messages: %#v", logEntries)
+	}
+	if logEntries[1]["status"] != float64(http.StatusInternalServerError) {
+		t.Fatalf("logged status = %#v, want 500", logEntries[1]["status"])
 	}
 
 	okResponse := httptest.NewRecorder()

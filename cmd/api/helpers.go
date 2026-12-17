@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"unicode"
@@ -25,22 +26,30 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Write(js)
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, envelope{"error": map[string]string{"message": message}})
+func writeError(w http.ResponseWriter, status int, message, requestID string) {
+	writeJSON(w, status, envelope{"error": map[string]string{
+		"message":    message,
+		"request_id": requestID,
+	}})
 }
-func (app *application) serverError(w http.ResponseWriter, err error) {
-	app.logger.Println("SERVER ERROR:", err)
-	writeError(w, http.StatusInternalServerError, "internal server error")
+func (app *application) serverError(w http.ResponseWriter, r *http.Request, err error) {
+	loggerFrom(r).Error("server error",
+		"err", err,
+		"method", r.Method,
+		"path", r.URL.Path,
+		"trace", string(debug.Stack()),
+	)
+	writeError(w, http.StatusInternalServerError, "internal server error", requestIDFrom(r))
 }
-func (app *application) notFound(w http.ResponseWriter, msg string) {
-	writeError(w, http.StatusNotFound, msg)
+func (app *application) notFound(w http.ResponseWriter, r *http.Request, msg string) {
+	writeError(w, http.StatusNotFound, msg, requestIDFrom(r))
 }
-func (app *application) badRequest(w http.ResponseWriter, msg string) {
-	writeError(w, http.StatusBadRequest, msg)
+func (app *application) badRequest(w http.ResponseWriter, r *http.Request, msg string) {
+	writeError(w, http.StatusBadRequest, msg, requestIDFrom(r))
 }
 
-func (app *application) conflict(w http.ResponseWriter, msg string) {
-	writeError(w, http.StatusConflict, msg)
+func (app *application) conflict(w http.ResponseWriter, r *http.Request, msg string) {
+	writeError(w, http.StatusConflict, msg, requestIDFrom(r))
 }
 func readID(r *http.Request) (string, error) {
 	id := r.PathValue("id")

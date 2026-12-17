@@ -1,6 +1,11 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+
+	_ "github.com/FREEDOMZEGREAT/addis-eats-api/docs"
+	httpSwagger "github.com/swaggo/http-swagger"
+)
 
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
@@ -16,6 +21,8 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/orders/{id}", app.showOrder)
 	mux.HandleFunc("PATCH /api/v1/orders/{id}", app.patchOrder)
 	mux.HandleFunc("/", app.notFoundRoute)
+
+	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
 	// Execution order: recovery, request ID, logging, security headers, CORS, router.
 	return chain(mux,
@@ -37,5 +44,5 @@ func chain(h http.Handler, middleware ...middleware) http.Handler {
 }
 
 func (app *application) notFoundRoute(w http.ResponseWriter, r *http.Request) {
-	app.notFound(w, "the requested resource was not found")
+	app.notFound(w, r, "the requested resource was not found")
 }

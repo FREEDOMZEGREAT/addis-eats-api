@@ -11,22 +11,42 @@ import (
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/validator"
 )
 
+// health godoc
+// @Summary Health check
+// @Description Returns plain-text "ok" when the API is available.
+// @Tags health
+// @Produce plain
+// @Success 200 {string} string "ok"
+// @Router /api/v1/health [get]
 func (app *application) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte("ok"))
 }
+
+// createOrder godoc
+// @Summary Create an order
+// @Description Places an order using menu dish IDs. Phone numbers are normalized before validation.
+// @Tags orders
+// @Accept json
+// @Produce json
+// @Param order body createOrderRequest true "Order details"
+// @Success 201 {object} OrderResponse
+// @Failure 400 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/orders [post]
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
 	var input createOrderRequest
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&input); err != nil {
-		app.badRequest(w, "malformed JSON body")
+		app.badRequest(w, r, "malformed JSON body")
 		return
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
-		app.badRequest(w, "malformed JSON body")
+		app.badRequest(w, r, "malformed JSON body")
 		return
 	}
 
@@ -34,7 +54,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	v := validator.New()
 	input.Validate(v)
 	if !v.Valid() {
-		app.handleError(w, &validator.Error{Fields: v.Errors})
+		app.handleError(w, r, &validator.Error{Fields: v.Errors})
 		return
 	}
 
@@ -43,27 +63,27 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 		dish, err := app.dishes.ByID(id)
 		if err != nil {
 			if errors.Is(err, menu.ErrNotFound) {
-				app.handleError(w, &validator.Error{Fields: map[string]string{
+				app.handleError(w, r, &validator.Error{Fields: map[string]string{
 					"dish_ids": "contains unknown dish ID " + id,
 				}})
 				return
 			}
-			app.handleError(w, err)
+			app.handleError(w, r, err)
 			return
 		}
 		items = append(items, dish)
 	}
 	o, err := order.New(input.Area, input.Phone, items)
 	if err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 	if _, err := o.ComputeTotal(); err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 	if err := app.orders.Create(&o); err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 
@@ -72,25 +92,41 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }
 
+// showOrder godoc
+// @Summary Get an order
+// @Tags orders
+// @Produce json
+// @Param id path string true "Order ID"
+// @Success 200 {object} OrderResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/orders/{id} [get]
 func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
-		app.notFound(w, "order not found")
+		app.notFound(w, r, "order not found")
 		return
 	}
 	o, err := app.orders.ByID(id)
 	if err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, envelope{"data": o})
 }
 
+// listOrders godoc
+// @Summary List orders
+// @Tags orders
+// @Produce json
+// @Success 200 {object} OrderListResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/orders [get]
 func (app *application) listOrders(w http.ResponseWriter, r *http.Request) {
 	orders, err := app.orders.All()
 	if err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, envelope{"data": orders})
