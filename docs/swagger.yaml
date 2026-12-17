@@ -1,5 +1,16 @@
 basePath: /
 definitions:
+  main.AuthenticatedUserSchema:
+    properties:
+      id:
+        type: string
+      role:
+        enum:
+        - customer
+        - courier
+        - restaurant
+        type: string
+    type: object
   main.DishListMeta:
     properties:
       filters:
@@ -46,6 +57,13 @@ definitions:
       error:
         $ref: '#/definitions/main.ErrorDetail'
     type: object
+  main.LoginRequestSchema:
+    properties:
+      password:
+        type: string
+      phone:
+        type: string
+    type: object
   main.OrderListResponse:
     properties:
       data:
@@ -83,6 +101,8 @@ definitions:
         type: string
       total_santim:
         type: integer
+      user_id:
+        type: string
     type: object
   main.PatchOrderRequestSchema:
     properties:
@@ -94,6 +114,31 @@ definitions:
         - on_the_way
         - delivered
         type: string
+    type: object
+  main.RefreshRequestSchema:
+    properties:
+      refresh_token:
+        type: string
+    type: object
+  main.TokenPairResponse:
+    properties:
+      data:
+        $ref: '#/definitions/main.TokenPairSchema'
+    type: object
+  main.TokenPairSchema:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        type: integer
+      refresh_token:
+        type: string
+      token_type:
+        enum:
+        - Bearer
+        type: string
+      user:
+        $ref: '#/definitions/main.AuthenticatedUserSchema'
     type: object
   main.createOrderRequest:
     properties:
@@ -124,6 +169,72 @@ info:
   title: Addis Eats API
   version: "1.0"
 paths:
+  /api/v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Login credentials
+        in: body
+        name: credentials
+        required: true
+        schema:
+          $ref: '#/definitions/main.LoginRequestSchema'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.TokenPairResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Authenticate with a phone number and password
+      tags:
+      - authentication
+  /api/v1/auth/refresh:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Current refresh token
+        in: body
+        name: refresh
+        required: true
+        schema:
+          $ref: '#/definitions/main.RefreshRequestSchema'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.TokenPairResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Rotate an access and refresh token pair
+      tags:
+      - authentication
   /api/v1/dishes:
     get:
       description: Returns a paginated dish list, optionally filtered by fasting status.
@@ -326,6 +437,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Create an order
       tags:
       - orders
@@ -397,7 +510,15 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Update an order status
       tags:
       - orders
+securityDefinitions:
+  BearerAuth:
+    description: Enter "Bearer" followed by a space and the access token.
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

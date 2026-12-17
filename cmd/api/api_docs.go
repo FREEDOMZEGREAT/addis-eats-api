@@ -42,6 +42,7 @@ type OrderListResponse struct {
 
 type OrderSchema struct {
 	ID          string      `json:"id"`
+	UserID      string      `json:"user_id"`
 	Area        string      `json:"area"`
 	Phone       string      `json:"phone"`
 	Items       []menu.Dish `json:"items"`
@@ -52,4 +53,30 @@ type OrderSchema struct {
 
 type PatchOrderRequestSchema struct {
 	Status string `json:"status" enums:"placed,accepted,cooking,on_the_way,delivered"`
+}
+
+type LoginRequestSchema struct {
+	Phone    string `json:"phone"`
+	Password string `json:"password"`
+}
+
+type RefreshRequestSchema struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+type TokenPairResponse struct {
+	Data TokenPairSchema `json:"data"`
+}
+
+type TokenPairSchema struct {
+	AccessToken  string                  `json:"access_token"`
+	TokenType    string                  `json:"token_type" enums:"Bearer"`
+	ExpiresIn    int                     `json:"expires_in"`
+	RefreshToken string                  `json:"refresh_token"`
+	User         AuthenticatedUserSchema `json:"user"`
+}
+
+type AuthenticatedUserSchema struct {
+	ID   string `json:"id"`
+	Role string `json:"role" enums:"customer,courier,restaurant"`
 }

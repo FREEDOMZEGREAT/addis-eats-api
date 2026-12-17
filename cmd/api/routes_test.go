@@ -9,12 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
 
 func TestVersionedHealthAndMenuRoutes(t *testing.T) {
-	app := newTestApplication()
+	app := newTestApplication(t)
 	handler := app.routes()
 
 	health := httptest.NewRecorder()
@@ -41,7 +43,7 @@ func TestVersionedHealthAndMenuRoutes(t *testing.T) {
 }
 
 func TestSwaggerUIAndDocumentAreServed(t *testing.T) {
-	handler := newTestApplication().routes()
+	handler := newTestApplication(t).routes()
 	uiResponse := httptest.NewRecorder()
 	handler.ServeHTTP(uiResponse, httptest.NewRequest(http.MethodGet, "/swagger/index.html", nil))
 	if uiResponse.Code != http.StatusOK {
@@ -62,13 +64,35 @@ func TestSwaggerUIAndDocumentAreServed(t *testing.T) {
 	if len(document.Paths) < 6 {
 		t.Fatalf("Swagger document has %d paths, want all documented API paths", len(document.Paths))
 	}
+	if _, ok := document.Paths["/api/v1/auth/login"]; !ok {
+		t.Fatal("Swagger document does not include the login endpoint")
+	}
+	if _, ok := document.Paths["/api/v1/auth/refresh"]; !ok {
+		t.Fatal("Swagger document does not include the refresh endpoint")
+	}
+	var orderMethods struct {
+		Post struct {
+			Security []map[string][]string `json:"security"`
+		} `json:"post"`
+	}
+	if err := json.Unmarshal(document.Paths["/api/v1/orders"], &orderMethods); err != nil {
+		t.Fatalf("decode Swagger order operation: %v", err)
+	}
+	if len(orderMethods.Post.Security) != 1 {
+		t.Fatal("Swagger create-order operation is missing bearer authentication")
+	}
+	if _, ok := orderMethods.Post.Security[0]["BearerAuth"]; !ok {
+		t.Fatal("Swagger create-order operation does not use BearerAuth")
+	}
 }
 
 func TestCreateOrderValidationAndPhoneNormalisation(t *testing.T) {
-	handler := newTestApplication().routes()
+	app := newTestApplication(t)
+	handler := app.routes()
 
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
 		strings.NewReader(`{"area":"Ayat","phone":"x","dish_ids":[]}`))
+	withTestAuth(t, app, request)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusUnprocessableEntity {
@@ -93,6 +117,7 @@ func TestCreateOrderValidationAndPhoneNormalisation(t *testing.T) {
 
 	request = httptest.NewRequest(http.MethodPost, "/api/v1/orders",
 		strings.NewReader(`{"area":"Bole","phone":"+251 911 223344","dish_ids":["d1"]}`))
+	withTestAuth(t, app, request)
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusCreated {
@@ -108,21 +133,29 @@ func TestCreateOrderValidationAndPhoneNormalisation(t *testing.T) {
 	if created.Data.Phone != "0911223344" {
 		t.Errorf("normalised phone = %q, want %q", created.Data.Phone, "0911223344")
 	}
+	if created.Data.UserID != "test-customer" {
+		t.Errorf("order user ID = %q, want %q", created.Data.UserID, "test-customer")
+	}
 }
 
 func TestCreateOrderMalformedJSONRemainsBadRequest(t *testing.T) {
-	handler := newTestApplication().routes()
+	app := newTestApplication(t)
+	handler := app.routes()
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/orders", strings.NewReader("{")))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/orders", strings.NewReader("{"))
+	withTestAuth(t, app, request)
+	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("malformed JSON status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
 }
 
 func TestUnknownDishReturnsValidationError(t *testing.T) {
-	handler := newTestApplication().routes()
+	app := newTestApplication(t)
+	handler := app.routes()
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
 		strings.NewReader(`{"area":"Bole","phone":"0911223344","dish_ids":["missing"]}`))
+	withTestAuth(t, app, request)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusUnprocessableEntity {
@@ -131,9 +164,11 @@ func TestUnknownDishReturnsValidationError(t *testing.T) {
 }
 
 func TestIllegalOrderTransitionReturnsConflict(t *testing.T) {
-	handler := newTestApplication().routes()
+	app := newTestApplication(t)
+	handler := app.routes()
 	createRequest := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
 		strings.NewReader(`{"area":"Bole","phone":"0911223344","dish_ids":["d1"]}`))
+	withTestAuth(t, app, createRequest)
 	createResponse := httptest.NewRecorder()
 	handler.ServeHTTP(createResponse, createRequest)
 
@@ -146,6 +181,7 @@ func TestIllegalOrderTransitionReturnsConflict(t *testing.T) {
 
 	patchRequest := httptest.NewRequest(http.MethodPatch, "/api/v1/orders/"+created.Data.ID,
 		strings.NewReader(`{"status":"cooking"}`))
+	withTestAuth(t, app, patchRequest)
 	patchResponse := httptest.NewRecorder()
 	handler.ServeHTTP(patchResponse, patchRequest)
 	if patchResponse.Code != http.StatusConflict {
@@ -153,10 +189,42 @@ func TestIllegalOrderTransitionReturnsConflict(t *testing.T) {
 	}
 }
 
-func newTestApplication() *application {
+func newTestApplication(t *testing.T) *application {
+	t.Helper()
+	users, err := user.NewMemoryStore([]user.Seed{{
+		ID:       "test-customer",
+		Phone:    "0911223344",
+		Role:     user.RoleCustomer,
+		Password: "test-password",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	authService, err := auth.NewService(
+		[]byte("test-secret-with-at-least-32-bytes"),
+		auth.NewMemoryRefreshTokenStore(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &application{
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
+		users:  users,
+		auth:   authService,
 	}
+}
+
+func withTestAuth(t *testing.T, app *application, request *http.Request) {
+	t.Helper()
+	u, err := app.users.ByID("test-customer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := app.auth.NewPair(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+pair.AccessToken)
 }

@@ -8,8 +8,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
 
 type application struct {
@@ -17,6 +19,8 @@ type application struct {
 	config config
 	dishes menu.DishReader
 	orders order.Store
+	users  user.Store
+	auth   *auth.Service
 }
 
 type config struct {
@@ -28,12 +32,37 @@ type config struct {
 // @description Food delivery API for Addis Ababa.
 // @host localhost:8080
 // @BasePath /
+// @securityDefinitions.apikey BearerAuth
+// @description Enter "Bearer" followed by a space and the access token.
+// @in header
+// @name Authorization
 func main() {
 	env := os.Getenv("APP_ENV")
 	if env == "" {
 		env = "development"
 	}
 	logger := newLogger(os.Stdout, env)
+
+	jwtSecret := []byte(os.Getenv("JWT_SECRET"))
+	if len(jwtSecret) < 32 {
+		logger.Error("JWT_SECRET must contain at least 32 bytes")
+		os.Exit(1)
+	}
+	seeds, err := seededUsersFromEnv()
+	if err != nil {
+		logger.Error("authentication seed configuration is invalid", "err", err)
+		os.Exit(1)
+	}
+	users, err := user.NewMemoryStore(seeds)
+	if err != nil {
+		logger.Error("authentication seed configuration is invalid", "err", err)
+		os.Exit(1)
+	}
+	authService, err := auth.NewService(jwtSecret, auth.NewMemoryRefreshTokenStore())
+	if err != nil {
+		logger.Error("authentication configuration is invalid", "err", err)
+		os.Exit(1)
+	}
 
 	app := &application{
 		logger: logger,
@@ -42,6 +71,8 @@ func main() {
 		},
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
+		users:  users,
+		auth:   authService,
 	}
 
 	srv := &http.Server{

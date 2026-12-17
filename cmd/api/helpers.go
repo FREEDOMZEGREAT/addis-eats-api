@@ -51,6 +51,18 @@ func (app *application) badRequest(w http.ResponseWriter, r *http.Request, msg s
 func (app *application) conflict(w http.ResponseWriter, r *http.Request, msg string) {
 	writeError(w, http.StatusConflict, msg, requestIDFrom(r))
 }
+
+func (app *application) invalidCredentials(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeError(w, http.StatusUnauthorized, "invalid credentials", requestIDFrom(r))
+}
+
+func (app *application) invalidToken(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	writeError(w, http.StatusUnauthorized, "invalid or missing bearer token", requestIDFrom(r))
+}
+
 func readID(r *http.Request) (string, error) {
 	id := r.PathValue("id")
 	if id == "" || len(id) > 64 {

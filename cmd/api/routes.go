@@ -16,10 +16,12 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/menu", app.listDishes)
 	mux.HandleFunc("GET /api/v1/menu/{id}", app.showDish)
 
-	mux.HandleFunc("POST /api/v1/orders", app.createOrder)
+	mux.HandleFunc("POST /api/v1/auth/login", app.login)
+	mux.HandleFunc("POST /api/v1/auth/refresh", app.refresh)
+	mux.Handle("POST /api/v1/orders", app.requireAuth(http.HandlerFunc(app.createOrder)))
 	mux.HandleFunc("GET /api/v1/orders", app.listOrders)
 	mux.HandleFunc("GET /api/v1/orders/{id}", app.showOrder)
-	mux.HandleFunc("PATCH /api/v1/orders/{id}", app.patchOrder)
+	mux.Handle("PATCH /api/v1/orders/{id}", app.requireAuth(http.HandlerFunc(app.patchOrder)))
 	mux.HandleFunc("/", app.notFoundRoute)
 
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)

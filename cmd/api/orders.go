@@ -8,6 +8,7 @@ import (
 
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/delivery"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/validator"
 )
 
@@ -19,13 +20,7 @@ type createOrderRequest struct {
 
 func (in *createOrderRequest) Normalise() {
 	in.Area = strings.TrimSpace(in.Area)
-	phone := strings.NewReplacer(" ", "", "-", "").Replace(strings.TrimSpace(in.Phone))
-	phone = strings.TrimPrefix(phone, "+251")
-	phone = strings.TrimPrefix(phone, "251")
-	if !strings.HasPrefix(phone, "0") && len(phone) == 9 {
-		phone = "0" + phone
-	}
-	in.Phone = phone
+	in.Phone = user.NormalizePhone(in.Phone)
 }
 
 func (in createOrderRequest) Validate(v *validator.Validator) {
@@ -55,6 +50,7 @@ type patchOrderRequest struct {
 // @Failure 409 {object} ErrorResponse
 // @Failure 422 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
+// @Security BearerAuth
 // @Router /api/v1/orders/{id} [patch]
 func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)

@@ -35,6 +35,7 @@ func (app *application) health(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} ErrorResponse
 // @Failure 422 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
+// @Security BearerAuth
 // @Router /api/v1/orders [post]
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
@@ -47,6 +48,11 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		app.badRequest(w, r, "malformed JSON body")
+		return
+	}
+	claims, ok := authenticatedUserFrom(r)
+	if !ok {
+		app.invalidToken(w, r)
 		return
 	}
 
@@ -78,6 +84,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 		app.handleError(w, r, err)
 		return
 	}
+	o.UserID = claims.Subject
 	if _, err := o.ComputeTotal(); err != nil {
 		app.handleError(w, r, err)
 		return

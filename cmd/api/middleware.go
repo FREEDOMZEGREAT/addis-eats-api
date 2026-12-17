@@ -10,12 +10,20 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 )
 
 type contextKey string
 
 const requestIDKey contextKey = "requestID"
 const loggerKey contextKey = "logger"
+const authenticatedUserKey contextKey = "authenticatedUser"
+
+func authenticatedUserFrom(r *http.Request) (auth.Claims, bool) {
+	claims, ok := r.Context().Value(authenticatedUserKey).(auth.Claims)
+	return claims, ok
+}
 
 func requestIDFrom(r *http.Request) string {
 	id, ok := r.Context().Value(requestIDKey).(string)
@@ -38,6 +46,7 @@ type statusWriter struct {
 	status      int
 	wroteHeader bool
 	written     int
+	userID      string
 }
 
 func (sw *statusWriter) WriteHeader(code int) {
@@ -67,7 +76,11 @@ func (app *application) recoverPanic(next http.Handler) http.Handler {
 				sw.Header().Set("Connection", "close")
 				requestID := sw.Header().Get("X-Request-Id")
 				ctx := context.WithValue(r.Context(), requestIDKey, requestID)
-				ctx = context.WithValue(ctx, loggerKey, app.logger.With("request_id", requestID))
+				logger := app.logger.With("request_id", requestID)
+				if sw.userID != "" {
+					logger = logger.With("user_id", sw.userID)
+				}
+				ctx = context.WithValue(ctx, loggerKey, logger)
 				recoveredRequest := r.WithContext(ctx)
 				app.serverError(sw, recoveredRequest, fmt.Errorf("panic: %v", recovered))
 				app.logRequestLine(recoveredRequest, sw, time.Since(start))
@@ -96,6 +109,34 @@ func (app *application) requestID(next http.Handler) http.Handler {
 	})
 }
 
+func (app *application) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Authorization")
+		authorizationHeaders := r.Header.Values("Authorization")
+		if len(authorizationHeaders) != 1 {
+			app.invalidToken(w, r)
+			return
+		}
+		parts := strings.Fields(authorizationHeaders[0])
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+			app.invalidToken(w, r)
+			return
+		}
+
+		claims, err := app.auth.VerifyAccessToken(parts[1])
+		if err != nil {
+			app.invalidToken(w, r)
+			return
+		}
+		if sw, ok := w.(*statusWriter); ok {
+			sw.userID = claims.Subject
+		}
+		ctx := context.WithValue(r.Context(), authenticatedUserKey, claims)
+		ctx = context.WithValue(ctx, loggerKey, loggerFrom(r).With("user_id", claims.Subject))
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 func (app *application) logRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -112,7 +153,11 @@ func (app *application) logRequestLine(r *http.Request, sw *statusWriter, durati
 	if r.URL.Path == "/api/v1/health" {
 		return
 	}
-	loggerFrom(r).Info("request completed",
+	logger := loggerFrom(r)
+	if sw.userID != "" {
+		logger = logger.With("user_id", sw.userID)
+	}
+	logger.Info("request completed",
 		"method", r.Method,
 		"path", r.URL.Path,
 		"status", sw.status,

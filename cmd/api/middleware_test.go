@@ -12,7 +12,7 @@ import (
 
 func TestRecoverPanicKeepsServerAvailableAndLogsActualStatus(t *testing.T) {
 	var logs bytes.Buffer
-	app := newTestApplication()
+	app := newTestApplication(t)
 	app.logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	handler := chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/panic" {
@@ -63,7 +63,7 @@ func TestRecoverPanicKeepsServerAvailableAndLogsActualStatus(t *testing.T) {
 }
 
 func TestCorsPreflightAndSecurityHeaders(t *testing.T) {
-	app := newTestApplication()
+	app := newTestApplication(t)
 	app.config.origins = parseOrigins(" https://client.example, ,http://localhost:3000 ")
 	called := false
 	handler := chain(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -101,7 +101,7 @@ func TestCorsPreflightAndSecurityHeaders(t *testing.T) {
 }
 
 func TestCorsDoesNotAllowUnlistedOrigin(t *testing.T) {
-	app := newTestApplication()
+	app := newTestApplication(t)
 	app.config.origins = []string{"https://client.example"}
 	handler := app.enableCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -115,10 +115,43 @@ func TestCorsDoesNotAllowUnlistedOrigin(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("unlisted origin request status = %d, want %d", response.Code, http.StatusOK)
 	}
+
 	if got := response.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("unlisted origin received allow-origin %q", got)
 	}
 	if !strings.Contains(response.Header().Get("Vary"), "Origin") {
 		t.Fatal("CORS response must vary by Origin")
+	}
+}
+
+func TestAuthenticatedRequestLogsUserIDButNotCredentials(t *testing.T) {
+	var logs bytes.Buffer
+	app := newTestApplication(t)
+	app.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
+		strings.NewReader(`{"area":"Bole","phone":"0911223344","dish_ids":["d1"]}`))
+	withTestAuth(t, app, request)
+	handler := app.routes()
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("order status = %d, want %d", response.Code, http.StatusCreated)
+	}
+
+	var logEntry map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var current map[string]any
+		if err := json.Unmarshal([]byte(line), &current); err != nil {
+			t.Fatalf("decode log line: %v", err)
+		}
+		if current["msg"] == "request completed" {
+			logEntry = current
+		}
+	}
+	if logEntry == nil || logEntry["user_id"] != "test-customer" {
+		t.Fatalf("request completion log lacks authenticated user ID: %q", logs.String())
+	}
+	if strings.Contains(logs.String(), "test-password") || strings.Contains(logs.String(), "Bearer ") {
+		t.Fatal("authentication credentials appeared in logs")
 	}
 }
