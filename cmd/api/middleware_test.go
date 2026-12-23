@@ -98,6 +98,9 @@ func TestCorsPreflightAndSecurityHeaders(t *testing.T) {
 	if got := response.Header().Get("Referrer-Policy"); got != "no-referrer" {
 		t.Fatalf("Referrer-Policy = %q", got)
 	}
+	if !strings.Contains(response.Header().Get("Access-Control-Expose-Headers"), "Retry-After") {
+		t.Fatal("CORS response does not expose rate limit headers")
+	}
 }
 
 func TestCorsDoesNotAllowUnlistedOrigin(t *testing.T) {

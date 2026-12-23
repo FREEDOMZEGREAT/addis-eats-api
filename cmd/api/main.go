@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -15,12 +16,14 @@ import (
 )
 
 type application struct {
-	logger *slog.Logger
-	config config
-	dishes menu.DishStore
-	orders order.Store
-	users  user.Store
-	auth   *auth.Service
+	logger       *slog.Logger
+	config       config
+	dishes       menu.DishStore
+	orders       order.Store
+	users        user.Store
+	auth         *auth.Service
+	apiLimiter   *clientRateLimiter
+	loginLimiter *clientRateLimiter
 }
 
 type config struct {
@@ -69,11 +72,14 @@ func main() {
 		config: config{
 			origins: parseOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
 		},
-		dishes: menu.NewMemoryStore(),
-		orders: order.NewMemoryStore(),
-		users:  users,
-		auth:   authService,
+		dishes:       menu.NewMemoryStore(),
+		orders:       order.NewMemoryStore(),
+		users:        users,
+		auth:         authService,
+		apiLimiter:   newClientRateLimiter(2, 4, 2),
+		loginLimiter: newClientRateLimiter(5.0/60, 5, 5),
 	}
+	go cleanupRateLimitClients(context.Background(), time.Minute, 10*time.Minute, app.apiLimiter, app.loginLimiter)
 
 	srv := &http.Server{
 		Addr:         ":8080",

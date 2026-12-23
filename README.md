@@ -38,7 +38,23 @@ Order phone numbers are normalised before validation; for example, `+251 911 223
 
 ## Middleware
 
-Requests pass through panic recovery, request ID assignment, access logging, security headers, CORS, and then routing. Each response includes an `X-Request-Id`; request logs include the method, path, status, duration, and request ID.
+Requests pass through panic recovery, request ID assignment, access logging, per-client rate limiting, security headers, CORS, and then routing. Each response includes an `X-Request-Id`; request logs include the method, path, status, duration, and request ID.
+
+## Security
+
+| Check | Status | Evidence / limitation |
+| --- | --- | --- |
+| Login brute force | Protected | Five login attempts per minute per client IP; excess requests return 429 with `Retry-After` and rate-limit headers. |
+| Cross-user object access | Protected | Order and dish ownership checks return 404 for inaccessible objects. |
+| PATCH mass assignment | Protected | Request structs accept only permitted fields; unknown JSON fields are rejected. |
+| Oversized request bodies | Protected | Write handlers cap JSON bodies at 1 MiB. |
+| Unbounded collection pages | Protected | Collection page sizes are clamped to 100. |
+| Error verbosity | Protected | Client errors use generic messages; stack traces are logged only. |
+| CORS whitelist | Protected | Origins are matched exactly against `CORS_ALLOWED_ORIGINS`; unlisted origins receive no allow-origin header. |
+| Secrets | Partially protected | Startup fails without a sufficiently long `JWT_SECRET`; secrets must be injected through environment configuration. Rotation and automated secret scanning are not implemented. |
+| Security headers | Protected | Responses include `nosniff`, `DENY`, and CORS responses vary by `Origin`. |
+
+The API also applies a process-local token bucket of two requests per second with a burst of four, keyed by verified user ID or the client IP. Login has its own stricter IP-keyed bucket. Idle limiter entries are swept every minute after ten minutes without activity. Client IPs come from the network connection; `X-Forwarded-For` is deliberately not trusted. Limits are per process, so multiple instances need a shared limiter store to enforce a deployment-wide quota. HTTPS must be terminated by a trusted production proxy/load balancer; HSTS is intentionally not enabled until the public TLS deployment is in place. The body, page, CORS, authorization, and error checks above are covered by the existing handlers and middleware; see `go test ./...` for the automated checks.
 
 Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins, for example `http://localhost:3000,https://addiseats.et`. Origins not on the list receive no `Access-Control-Allow-Origin` header. Allowed preflight requests return 204.
 

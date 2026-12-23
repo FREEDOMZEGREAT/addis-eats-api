@@ -20,7 +20,7 @@ func (app *application) routes() http.Handler {
 
 	mux.Handle("POST /api/v1/dishes", app.withRole(http.HandlerFunc(app.createDish), user.RoleRestaurant))
 	mux.Handle("PATCH /api/v1/dishes/{id}", app.withRole(http.HandlerFunc(app.updateDish), user.RoleRestaurant))
-	mux.HandleFunc("POST /api/v1/auth/login", app.login)
+	mux.Handle("POST /api/v1/auth/login", app.loginRateLimit(http.HandlerFunc(app.login)))
 	mux.HandleFunc("POST /api/v1/auth/refresh", app.refresh)
 	mux.Handle("POST /api/v1/orders", app.withRole(http.HandlerFunc(app.createOrder), user.RoleCustomer))
 	mux.Handle("GET /api/v1/orders", app.withAuth(http.HandlerFunc(app.listOrders)))
@@ -33,13 +33,14 @@ func (app *application) routes() http.Handler {
 
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
-	// Execution order: recovery, request ID, logging, security headers, CORS, router.
+	// Execution order: recovery, request ID, logging, security headers, CORS, rate limit, router.
 	return chain(mux,
 		app.recoverPanic,
 		app.requestID,
 		app.logRequest,
 		app.secureHeaders,
 		app.enableCORS,
+		app.rateLimit,
 	)
 }
 

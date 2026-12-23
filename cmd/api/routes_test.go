@@ -239,11 +239,13 @@ func newTestApplication(t *testing.T) *application {
 		t.Fatal(err)
 	}
 	return &application{
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		dishes: menu.NewMemoryStore(),
-		orders: order.NewMemoryStore(),
-		users:  users,
-		auth:   authService,
+		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		dishes:       menu.NewMemoryStore(),
+		orders:       order.NewMemoryStore(),
+		users:        users,
+		auth:         authService,
+		apiLimiter:   newClientRateLimiter(10000, 10000, 10000),
+		loginLimiter: newClientRateLimiter(10000, 10000, 10000),
 	}
 }
 
