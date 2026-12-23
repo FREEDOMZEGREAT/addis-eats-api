@@ -1,7 +1,10 @@
 package menu
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -14,19 +17,52 @@ type MemoryStore struct {
 }
 
 // NewMemoryStore initializes the 8 standard Addis Eats dishes.
-func NewMemoryStore() DishReader {
+func NewMemoryStore() DishStore {
 	return &MemoryStore{
 		dishes: []Dish{
-			{ID: "d1", Name: "Doro Wat", PriceSantim: 2500, IsFasting: false},
-			{ID: "d2", Name: "Tibs", PriceSantim: 2000, IsFasting: false},
-			{ID: "d3", Name: "Shiro", PriceSantim: 800, IsFasting: true},
-			{ID: "d4", Name: "Misir Wat", PriceSantim: 200, IsFasting: true},
-			{ID: "d5", Name: "Kitfo", PriceSantim: 800, IsFasting: false},
-			{ID: "d6", Name: "Fasolia", PriceSantim: 500, IsFasting: true},
-			{ID: "d7", Name: "Beyaynetu", PriceSantim: 250, IsFasting: true},
-			{ID: "d8", Name: "Gored Gored", PriceSantim: 1500, IsFasting: false},
+			{ID: "d1", OwnerID: "seed-restaurant", Name: "Doro Wat", PriceSantim: 2500, IsFasting: false},
+			{ID: "d2", OwnerID: "seed-restaurant", Name: "Tibs", PriceSantim: 2000, IsFasting: false},
+			{ID: "d3", OwnerID: "seed-restaurant", Name: "Shiro", PriceSantim: 800, IsFasting: true},
+			{ID: "d4", OwnerID: "seed-restaurant", Name: "Misir Wat", PriceSantim: 200, IsFasting: true},
+			{ID: "d5", OwnerID: "seed-restaurant", Name: "Kitfo", PriceSantim: 800, IsFasting: false},
+			{ID: "d6", OwnerID: "seed-restaurant", Name: "Fasolia", PriceSantim: 500, IsFasting: true},
+			{ID: "d7", OwnerID: "seed-restaurant", Name: "Beyaynetu", PriceSantim: 250, IsFasting: true},
+			{ID: "d8", OwnerID: "seed-restaurant", Name: "Gored Gored", PriceSantim: 1500, IsFasting: false},
 		},
 	}
+}
+
+func (s *MemoryStore) Create(dish *Dish) error {
+	if dish == nil || dish.OwnerID == "" {
+		return errors.New("dish owner is required")
+	}
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return fmt.Errorf("generate dish ID: %w", err)
+	}
+	dish.ID = "d-" + hex.EncodeToString(id[:])
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dishes = append(s.dishes, *dish)
+	return nil
+}
+
+func (s *MemoryStore) Update(dish Dish) (Dish, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.dishes {
+		if s.dishes[i].ID == dish.ID {
+			if s.dishes[i].OwnerID != dish.OwnerID {
+				return Dish{}, ErrNotFound
+			}
+			s.dishes[i].Name = dish.Name
+			s.dishes[i].PriceSantim = dish.PriceSantim
+			s.dishes[i].IsFasting = dish.IsFasting
+			return s.dishes[i], nil
+		}
+	}
+	return Dish{}, ErrNotFound
 }
 
 func (s *MemoryStore) All() ([]Dish, error) {
@@ -56,6 +92,9 @@ func (s *MemoryStore) Page(q Query, page, limit int) ([]Dish, int, error) {
 	var filtered []Dish
 	for _, d := range s.dishes {
 		if q.Fasting != nil && d.IsFasting != *q.Fasting {
+			continue
+		}
+		if q.OwnerID != "" && d.OwnerID != q.OwnerID {
 			continue
 		}
 		filtered = append(filtered, d)
@@ -106,9 +145,9 @@ func (s *MemoryStore) ETag(q Query) string {
 	dishes, total, _ := s.Page(q, 1, limit)
 
 	h := sha256.New()
-	h.Write([]byte(fmt.Sprintf("%d-%d", total, len(dishes))))
+	h.Write([]byte(fmt.Sprintf("%d-%d-%s", total, len(dishes), q.OwnerID)))
 	for _, d := range dishes {
-		h.Write([]byte(fmt.Sprintf("%s:%d;", d.ID, d.PriceSantim)))
+		h.Write([]byte(fmt.Sprintf("%s:%s:%d:%t;", d.ID, d.Name, d.PriceSantim, d.IsFasting)))
 	}
 
 	return fmt.Sprintf(`W/"%x"`, h.Sum(nil)[:8])

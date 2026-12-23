@@ -13,6 +13,8 @@ const (
 	Cooking
 	OnTheWay
 	Delivered
+	Rejected
+	Cancelled
 )
 
 func (s Status) String() string {
@@ -27,6 +29,10 @@ func (s Status) String() string {
 		return "on_the_way"
 	case Delivered:
 		return "delivered"
+	case Rejected:
+		return "rejected"
+	case Cancelled:
+		return "cancelled"
 	default:
 		return "unknown"
 	}
@@ -44,6 +50,10 @@ func ParseStatus(str string) (Status, error) {
 		return OnTheWay, nil
 	case "delivered":
 		return Delivered, nil
+	case "rejected":
+		return Rejected, nil
+	case "cancelled":
+		return Cancelled, nil
 	default:
 		return Status(-1), fmt.Errorf("invalid status string: %s", str)
 	}
@@ -53,7 +63,18 @@ func ParseStatus(str string) (Status, error) {
 // TEACHING NOTE: Enforcing order workflow rules prevents illegal state jumps
 // (e.g., moving an order from "delivered" back to "cooking") [8].
 func (s Status) CanTransitionTo(next Status) bool {
-	return next == s+1
+	switch s {
+	case Placed:
+		return next == Accepted || next == Rejected || next == Cancelled
+	case Accepted:
+		return next == Cooking
+	case Cooking:
+		return next == OnTheWay
+	case OnTheWay:
+		return next == Delivered
+	default:
+		return false
+	}
 }
 
 func (s Status) MarshalJSON() ([]byte, error) {

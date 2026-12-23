@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
 
 type contextKey string
@@ -47,6 +48,7 @@ type statusWriter struct {
 	wroteHeader bool
 	written     int
 	userID      string
+	role        string
 }
 
 func (sw *statusWriter) WriteHeader(code int) {
@@ -78,7 +80,7 @@ func (app *application) recoverPanic(next http.Handler) http.Handler {
 				ctx := context.WithValue(r.Context(), requestIDKey, requestID)
 				logger := app.logger.With("request_id", requestID)
 				if sw.userID != "" {
-					logger = logger.With("user_id", sw.userID)
+					logger = logger.With("user_id", sw.userID, "role", sw.role)
 				}
 				ctx = context.WithValue(ctx, loggerKey, logger)
 				recoveredRequest := r.WithContext(ctx)
@@ -130,11 +132,29 @@ func (app *application) requireAuth(next http.Handler) http.Handler {
 		}
 		if sw, ok := w.(*statusWriter); ok {
 			sw.userID = claims.Subject
+			sw.role = string(claims.Role)
 		}
 		ctx := context.WithValue(r.Context(), authenticatedUserKey, claims)
-		ctx = context.WithValue(ctx, loggerKey, loggerFrom(r).With("user_id", claims.Subject))
+		ctx = context.WithValue(ctx, loggerKey, loggerFrom(r).With(
+			"user_id", claims.Subject,
+			"role", claims.Role,
+		))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func (app *application) requireRole(roles ...user.Role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := authenticatedUserFrom(r)
+			if !ok || !slices.Contains(roles, claims.Role) {
+				loggerFrom(r).Warn("authorization denied", "role", claims.Role)
+				app.forbidden(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func (app *application) logRequest(next http.Handler) http.Handler {
@@ -155,7 +175,7 @@ func (app *application) logRequestLine(r *http.Request, sw *statusWriter, durati
 	}
 	logger := loggerFrom(r)
 	if sw.userID != "" {
-		logger = logger.With("user_id", sw.userID)
+		logger = logger.With("user_id", sw.userID, "role", sw.role)
 	}
 	logger.Info("request completed",
 		"method", r.Method,

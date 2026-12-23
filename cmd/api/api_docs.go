@@ -38,6 +38,14 @@ type OrderResponse struct {
 
 type OrderListResponse struct {
 	Data []OrderSchema `json:"data"`
+	Meta OrderListMeta `json:"meta"`
+}
+
+type OrderListMeta struct {
+	Page  int `json:"page"`
+	Limit int `json:"limit"`
+	Total int `json:"total"`
+	Pages int `json:"pages"`
 }
 
 type OrderSchema struct {
@@ -46,13 +54,13 @@ type OrderSchema struct {
 	Area        string      `json:"area"`
 	Phone       string      `json:"phone"`
 	Items       []menu.Dish `json:"items"`
-	Status      string      `json:"status" enums:"placed,accepted,cooking,on_the_way,delivered"`
+	Status      string      `json:"status" enums:"placed,accepted,cooking,on_the_way,delivered,rejected,cancelled"`
 	TotalSantim int         `json:"total_santim"`
 	PlacedAt    string      `json:"placed_at" format:"date-time"`
 }
 
 type PatchOrderRequestSchema struct {
-	Status string `json:"status" enums:"placed,accepted,cooking,on_the_way,delivered"`
+	Status string `json:"status" enums:"placed,accepted,cooking,on_the_way,delivered,rejected,cancelled"`
 }
 
 type LoginRequestSchema struct {

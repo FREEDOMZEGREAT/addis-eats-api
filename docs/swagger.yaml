@@ -64,12 +64,25 @@ definitions:
       phone:
         type: string
     type: object
+  main.OrderListMeta:
+    properties:
+      limit:
+        type: integer
+      page:
+        type: integer
+      pages:
+        type: integer
+      total:
+        type: integer
+    type: object
   main.OrderListResponse:
     properties:
       data:
         items:
           $ref: '#/definitions/main.OrderSchema'
         type: array
+      meta:
+        $ref: '#/definitions/main.OrderListMeta'
     type: object
   main.OrderResponse:
     properties:
@@ -98,6 +111,8 @@ definitions:
         - cooking
         - on_the_way
         - delivered
+        - rejected
+        - cancelled
         type: string
       total_santim:
         type: integer
@@ -113,6 +128,8 @@ definitions:
         - cooking
         - on_the_way
         - delivered
+        - rejected
+        - cancelled
         type: string
     type: object
   main.RefreshRequestSchema:
@@ -150,6 +167,15 @@ definitions:
         type: array
       phone:
         type: string
+    type: object
+  main.dishRequest:
+    properties:
+      is_fasting:
+        type: boolean
+      name:
+        type: string
+      price_santim:
+        type: integer
     type: object
   menu.Dish:
     properties:
@@ -280,6 +306,49 @@ paths:
       summary: List dishes
       tags:
       - dishes
+    post:
+      consumes:
+      - application/json
+      description: Only users with the restaurant role may create dishes.
+      parameters:
+      - description: Dish details
+        in: body
+        name: dish
+        required: true
+        schema:
+          $ref: '#/definitions/main.dishRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a dish for the authenticated restaurant
+      tags:
+      - dishes
   /api/v1/dishes/{id}:
     get:
       parameters:
@@ -304,6 +373,58 @@ paths:
           schema:
             $ref: '#/definitions/main.ErrorResponse'
       summary: Get a dish
+      tags:
+      - dishes
+    patch:
+      consumes:
+      - application/json
+      description: Only the owning restaurant may update a dish.
+      parameters:
+      - description: Dish ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Dish details
+        in: body
+        name: dish
+        required: true
+        schema:
+          $ref: '#/definitions/main.dishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a dish owned by the authenticated restaurant
       tags:
       - dishes
   /api/v1/health:
@@ -392,6 +513,9 @@ paths:
       - dishes
   /api/v1/orders:
     get:
+      description: |-
+        Returns orders scoped to the authenticated user's role and identity.
+        Customers see own orders, couriers see assigned orders, and restaurants see orders containing their dishes.
       produces:
       - application/json
       responses:
@@ -399,18 +523,33 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/main.OrderListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: List orders
       tags:
       - orders
     post:
       consumes:
       - application/json
-      description: Places an order using menu dish IDs. Phone numbers are normalized
-        before validation.
+      description: |-
+        Places an order using menu dish IDs. Phone numbers are normalized before validation.
+        Available to customers only.
       parameters:
       - description: Order details
         in: body
@@ -429,6 +568,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
           schema:
@@ -444,6 +591,8 @@ paths:
       - orders
   /api/v1/orders/{id}:
     get:
+      description: Customers can access their own orders, couriers their assigned
+        orders, and restaurants orders containing their dishes.
       parameters:
       - description: Order ID
         in: path
@@ -457,6 +606,14 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/main.OrderResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -465,12 +622,17 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Get an order
       tags:
       - orders
     patch:
       consumes:
       - application/json
+      description: Customers may cancel their own placed orders; restaurants may accept
+        or reject orders containing their dishes; assigned couriers update delivery
+        status.
       parameters:
       - description: Order ID
         in: path
@@ -492,6 +654,14 @@ paths:
             $ref: '#/definitions/main.OrderResponse'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "404":

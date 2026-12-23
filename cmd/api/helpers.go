@@ -63,6 +63,10 @@ func (app *application) invalidToken(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusUnauthorized, "invalid or missing bearer token", requestIDFrom(r))
 }
 
+func (app *application) forbidden(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusForbidden, "forbidden", requestIDFrom(r))
+}
+
 func readID(r *http.Request) (string, error) {
 	id := r.PathValue("id")
 	if id == "" || len(id) > 64 {

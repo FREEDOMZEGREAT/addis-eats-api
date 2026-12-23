@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -39,6 +40,7 @@ type patchOrderRequest struct {
 
 // patchOrder godoc
 // @Summary Update an order status
+// @Description Customers may cancel their own placed orders; restaurants may accept or reject orders containing their dishes; assigned couriers update delivery status.
 // @Tags orders
 // @Accept json
 // @Produce json
@@ -46,6 +48,8 @@ type patchOrderRequest struct {
 // @Param status body PatchOrderRequestSchema true "New order status"
 // @Success 200 {object} OrderResponse
 // @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
 // @Failure 422 {object} ErrorResponse
@@ -55,6 +59,24 @@ type patchOrderRequest struct {
 func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
+		app.notFound(w, r, "order not found")
+		return
+	}
+	claims, ok := authenticatedUserFrom(r)
+	if !ok {
+		app.invalidToken(w, r)
+		return
+	}
+	existing, err := app.orders.ByID(id)
+	if err != nil {
+		if errors.Is(err, order.ErrNotFound) {
+			app.notFound(w, r, "order not found")
+			return
+		}
+		app.handleError(w, r, err)
+		return
+	}
+	if !canViewOrder(claims, existing) || !canModifyOrder(claims, existing) {
 		app.notFound(w, r, "order not found")
 		return
 	}
@@ -75,6 +97,10 @@ func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 	v.Check(input.Status != nil, "status", "must be provided")
 	if !v.Valid() {
 		app.handleError(w, r, &validator.Error{Fields: v.Errors})
+		return
+	}
+	if !canSetOrderStatus(claims, existing, *input.Status) {
+		app.forbidden(w, r)
 		return
 	}
 

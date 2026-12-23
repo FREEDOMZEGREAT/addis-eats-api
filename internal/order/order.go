@@ -18,12 +18,20 @@ var (
 type Order struct {
 	ID          string      `json:"id"`
 	UserID      string      `json:"user_id"`
+	CourierID   string      `json:"courier_id,omitempty"`
 	Area        string      `json:"area"`
 	Phone       string      `json:"phone"`
 	Items       []menu.Dish `json:"items"`
 	Status      Status      `json:"status"`
 	TotalSantim int         `json:"total_santim"`
 	PlacedAt    time.Time   `json:"placed_at"`
+}
+
+type Filter struct {
+	Status       string
+	UserID       string
+	CourierID    string
+	RestaurantID string
 }
 
 func New(area, phone string, items []menu.Dish) (Order, error) {

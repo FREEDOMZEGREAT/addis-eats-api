@@ -17,7 +17,7 @@ import (
 type application struct {
 	logger *slog.Logger
 	config config
-	dishes menu.DishReader
+	dishes menu.DishStore
 	orders order.Store
 	users  user.Store
 	auth   *auth.Service

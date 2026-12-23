@@ -148,8 +148,8 @@ func TestAuthenticatedRequestLogsUserIDButNotCredentials(t *testing.T) {
 			logEntry = current
 		}
 	}
-	if logEntry == nil || logEntry["user_id"] != "test-customer" {
-		t.Fatalf("request completion log lacks authenticated user ID: %q", logs.String())
+	if logEntry == nil || logEntry["user_id"] != "test-customer" || logEntry["role"] != "customer" {
+		t.Fatalf("request completion log lacks authenticated user identity: %q", logs.String())
 	}
 	if strings.Contains(logs.String(), "test-password") || strings.Contains(logs.String(), "Bearer ") {
 		t.Fatal("authentication credentials appeared in logs")

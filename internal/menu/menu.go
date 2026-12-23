@@ -8,6 +8,7 @@ var ErrNotFound = errors.New("dish not found")
 // Dish represents a menu item with price stored strictly in integer santim.
 type Dish struct {
 	ID          string `json:"id"`
+	OwnerID     string `json:"-"`
 	Name        string `json:"name"`
 	PriceSantim int    `json:"price_santim"`
 	IsFasting   bool   `json:"is_fasting"`
@@ -16,6 +17,7 @@ type Dish struct {
 type Query struct {
 	Sort    string
 	Fasting *bool
+	OwnerID string
 }
 
 var SortFields = []string{"name", "-name", "price", "-price"}
@@ -26,4 +28,10 @@ type DishReader interface {
 	ByID(id string) (Dish, error)
 	Page(q Query, page, limit int) ([]Dish, int, error)
 	ETag(q Query) string
+}
+
+type DishStore interface {
+	DishReader
+	Create(dish *Dish) error
+	Update(dish Dish) (Dish, error)
 }

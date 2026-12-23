@@ -56,7 +56,9 @@ func TestSwaggerUIAndDocumentAreServed(t *testing.T) {
 		t.Fatalf("GET /swagger/doc.json status = %d, want %d", response.Code, http.StatusOK)
 	}
 	var document struct {
-		Paths map[string]json.RawMessage `json:"paths"`
+		Paths map[string]map[string]struct {
+			Security []map[string][]string `json:"security"`
+		} `json:"paths"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil {
 		t.Fatalf("decode Swagger document: %v", err)
@@ -70,19 +72,28 @@ func TestSwaggerUIAndDocumentAreServed(t *testing.T) {
 	if _, ok := document.Paths["/api/v1/auth/refresh"]; !ok {
 		t.Fatal("Swagger document does not include the refresh endpoint")
 	}
-	var orderMethods struct {
-		Post struct {
-			Security []map[string][]string `json:"security"`
-		} `json:"post"`
+	for _, route := range [][2]string{
+		{"/api/v1/dishes", "post"},
+		{"/api/v1/dishes/{id}", "patch"},
+		{"/api/v1/orders", "post"},
+		{"/api/v1/orders", "get"},
+		{"/api/v1/orders/{id}", "get"},
+		{"/api/v1/orders/{id}", "patch"},
+	} {
+		operation, ok := document.Paths[route[0]][route[1]]
+		if !ok || len(operation.Security) != 1 {
+			t.Errorf("Swagger %s %s operation is missing bearer authentication", route[1], route[0])
+			continue
+		}
+		if _, ok := operation.Security[0]["BearerAuth"]; !ok {
+			t.Errorf("Swagger %s %s operation does not use BearerAuth", route[1], route[0])
+		}
 	}
-	if err := json.Unmarshal(document.Paths["/api/v1/orders"], &orderMethods); err != nil {
-		t.Fatalf("decode Swagger order operation: %v", err)
+	if _, ok := document.Paths["/api/v1/dishes"]["get"]; !ok {
+		t.Fatal("Swagger document does not include public dish listing")
 	}
-	if len(orderMethods.Post.Security) != 1 {
-		t.Fatal("Swagger create-order operation is missing bearer authentication")
-	}
-	if _, ok := orderMethods.Post.Security[0]["BearerAuth"]; !ok {
-		t.Fatal("Swagger create-order operation does not use BearerAuth")
+	if len(document.Paths["/api/v1/dishes"]["get"].Security) != 0 {
+		t.Fatal("public dish listing unexpectedly requires authentication")
 	}
 }
 
@@ -184,8 +195,8 @@ func TestIllegalOrderTransitionReturnsConflict(t *testing.T) {
 	withTestAuth(t, app, patchRequest)
 	patchResponse := httptest.NewRecorder()
 	handler.ServeHTTP(patchResponse, patchRequest)
-	if patchResponse.Code != http.StatusConflict {
-		t.Fatalf("illegal transition status = %d, want %d", patchResponse.Code, http.StatusConflict)
+	if patchResponse.Code != http.StatusForbidden {
+		t.Fatalf("customer setting status directly status = %d, want %d", patchResponse.Code, http.StatusForbidden)
 	}
 }
 
@@ -196,6 +207,26 @@ func newTestApplication(t *testing.T) *application {
 		Phone:    "0911223344",
 		Role:     user.RoleCustomer,
 		Password: "test-password",
+	}, {
+		ID:       "test-customer-2",
+		Phone:    "0911333444",
+		Role:     user.RoleCustomer,
+		Password: "test-password-2",
+	}, {
+		ID:       "test-courier",
+		Phone:    "0911444555",
+		Role:     user.RoleCourier,
+		Password: "test-password-3",
+	}, {
+		ID:       "seed-restaurant",
+		Phone:    "0911555666",
+		Role:     user.RoleRestaurant,
+		Password: "test-password-4",
+	}, {
+		ID:       "other-restaurant",
+		Phone:    "0911666777",
+		Role:     user.RoleRestaurant,
+		Password: "test-password-5",
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -217,8 +248,12 @@ func newTestApplication(t *testing.T) *application {
 }
 
 func withTestAuth(t *testing.T, app *application, request *http.Request) {
+	withUserAuth(t, app, request, "test-customer")
+}
+
+func withUserAuth(t *testing.T, app *application, request *http.Request, userID string) {
 	t.Helper()
-	u, err := app.users.ByID("test-customer")
+	u, err := app.users.ByID(userID)
 	if err != nil {
 		t.Fatal(err)
 	}
