@@ -12,6 +12,7 @@ import (
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/storage"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
 
@@ -57,7 +58,12 @@ func TestSwaggerUIAndDocumentAreServed(t *testing.T) {
 	}
 	var document struct {
 		Paths map[string]map[string]struct {
-			Security []map[string][]string `json:"security"`
+			Security   []map[string][]string `json:"security"`
+			Consumes   []string              `json:"consumes"`
+			Parameters []struct {
+				Name string `json:"name"`
+				In   string `json:"in"`
+			} `json:"parameters"`
 		} `json:"paths"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil {
@@ -94,6 +100,29 @@ func TestSwaggerUIAndDocumentAreServed(t *testing.T) {
 	}
 	if len(document.Paths["/api/v1/dishes"]["get"].Security) != 0 {
 		t.Fatal("public dish listing unexpectedly requires authentication")
+	}
+	imagePath := document.Paths["/api/v1/dishes/{id}/image"]
+	uploadOperation, ok := imagePath["post"]
+	if !ok || len(uploadOperation.Security) != 1 {
+		t.Fatal("dish image upload is missing bearer authentication in Swagger")
+	}
+	hasMultipart := false
+	for _, contentType := range uploadOperation.Consumes {
+		if contentType == "multipart/form-data" {
+			hasMultipart = true
+		}
+	}
+	hasImageField := false
+	for _, parameter := range uploadOperation.Parameters {
+		if parameter.Name == "image" && parameter.In == "formData" {
+			hasImageField = true
+		}
+	}
+	if !hasMultipart || !hasImageField {
+		t.Fatalf("dish image upload Swagger contract is incomplete: %#v", uploadOperation)
+	}
+	if _, ok := imagePath["get"]; !ok {
+		t.Fatal("dish image serving route is missing from Swagger")
 	}
 }
 
@@ -238,12 +267,18 @@ func newTestApplication(t *testing.T) *application {
 	if err != nil {
 		t.Fatal(err)
 	}
+	files, err := storage.NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &application{
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
 		users:  users,
 		auth:   authService,
+		files:  files,
+		config: config{maxUploadBytes: defaultMaxUploadBytes},
 	}
 }
 

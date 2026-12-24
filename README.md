@@ -9,6 +9,8 @@
 | POST | /api/v1/dishes | 201 |
 | GET | /api/v1/dishes/{id} | 200 |
 | PATCH | /api/v1/dishes/{id} | 200 |
+| POST | /api/v1/dishes/{id}/image | 200 |
+| GET | /api/v1/dishes/{id}/image | 200 |
 | GET | /api/v1/menu | 200 |
 | GET | /api/v1/menu/{id} | 200 |
 | POST | /api/v1/orders | 201 |
@@ -25,6 +27,8 @@ The health endpoint returns plain text `ok`. Other success responses use `{"data
 | GET `/api/v1/dishes` | Yes | Yes | Yes | Yes |
 | POST `/api/v1/dishes` | No | 403 | 403 | Create own dishes |
 | PATCH `/api/v1/dishes/{id}` | No | 403 | 403 | Update own dishes only |
+| POST `/api/v1/dishes/{id}/image` | No | 403 | 403 | Upload to own dishes |
+| GET `/api/v1/dishes/{id}/image` | Yes | Yes | Yes | Yes |
 | POST `/api/v1/orders` | No | Create | 403 | 403 |
 | GET `/api/v1/orders` | No | Own orders | Assigned orders | Orders containing own dishes |
 | GET `/api/v1/orders/{id}` | No | Own only | Assigned only | Orders containing own dishes |
@@ -35,6 +39,8 @@ Authentication failures return 401; role-level refusals return 403. Requests for
 Malformed JSON and unknown fields return 400. Valid JSON with invalid values (such as an invalid TeleBirr number, an unserved area, or an unknown dish ID) returns 422. Missing resources return 404, and invalid order-status transitions return 409. Unexpected server errors return a generic 500 response and are logged.
 
 Order phone numbers are normalised before validation; for example, `+251 911 223344` is stored as `0911223344`. Order requests require a served area, between 1 and 50 unique dish IDs, and a valid Ethiopian mobile number.
+
+Dish image uploads use `multipart/form-data` with one `image` file, are limited to a 5 MiB request, and accept verified JPEG, PNG, or WebP images no larger than 4000 by 4000 pixels. Client filenames and declared MIME types are ignored. Images are stored under randomly generated keys, served with the verified content type and `nosniff`, and exposed as a versioned `image_url` on the dish. Configure `UPLOAD_DIR` (defaults to `uploads`) and optionally lower `MAX_UPLOAD_BYTES` (1 through 5 MiB). This checkout does not include per-client request throttling, so protect the upload route with a gateway limit before public deployment. Local file storage is not shared or durable across deployments; use persistent storage in development and move production uploads to object storage/CDN on a separate asset origin. Dish metadata remains in memory, so a restart can leave uploaded files orphaned.
 
 ## Middleware
 
@@ -69,6 +75,8 @@ export SEED_COURIER_PHONE="<courier-phone>"
 export SEED_COURIER_PASSWORD="<courier-password>"
 export SEED_RESTAURANT_PHONE="<restaurant-phone>"
 export SEED_RESTAURANT_PASSWORD="<restaurant-password>"
+export UPLOAD_DIR="./uploads"
+export MAX_UPLOAD_BYTES="5242880"
 go run ./cmd/api
 ```
 

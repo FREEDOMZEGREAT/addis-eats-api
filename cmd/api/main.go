@@ -6,13 +6,17 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/storage"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
+
+const defaultMaxUploadBytes int64 = 5 << 20
 
 type application struct {
 	logger *slog.Logger
@@ -21,10 +25,12 @@ type application struct {
 	orders order.Store
 	users  user.Store
 	auth   *auth.Service
+	files  storage.Store
 }
 
 type config struct {
-	origins []string
+	origins        []string
+	maxUploadBytes int64
 }
 
 // @title Addis Eats API
@@ -63,16 +69,35 @@ func main() {
 		logger.Error("authentication configuration is invalid", "err", err)
 		os.Exit(1)
 	}
+	maxUploadBytes := defaultMaxUploadBytes
+	if configured := os.Getenv("MAX_UPLOAD_BYTES"); configured != "" {
+		maxUploadBytes, err = strconv.ParseInt(configured, 10, 64)
+		if err != nil || maxUploadBytes < 1 || maxUploadBytes > defaultMaxUploadBytes {
+			logger.Error("MAX_UPLOAD_BYTES must be between 1 and 5242880")
+			os.Exit(1)
+		}
+	}
+	uploadDir := os.Getenv("UPLOAD_DIR")
+	if uploadDir == "" {
+		uploadDir = "uploads"
+	}
+	files, err := storage.NewLocalStore(uploadDir)
+	if err != nil {
+		logger.Error("upload storage configuration is invalid", "err", err)
+		os.Exit(1)
+	}
 
 	app := &application{
 		logger: logger,
 		config: config{
-			origins: parseOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
+			origins:        parseOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
+			maxUploadBytes: maxUploadBytes,
 		},
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
 		users:  users,
 		auth:   authService,
+		files:  files,
 	}
 
 	srv := &http.Server{
