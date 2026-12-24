@@ -1,0 +1,21 @@
+{{define "subject"}}Your Addis Eats order {{.OrderID}}{{end}}
+
+{{define "plain"}}
+Selam {{.CustomerName}},
+
+Your order from {{.Restaurant}} is confirmed.
+Total: {{.TotalETB}} ETB · Delivery to {{.Area}}
+Order: {{.OrderID}}
+{{end}}
+
+{{define "html"}}
+<!doctype html>
+<html lang="en">
+<body>
+  <p>Selam {{.CustomerName}},</p>
+  <p>Your order from {{.Restaurant}} is confirmed.</p>
+  <p>Total: {{.TotalETB}} ETB · Delivery to {{.Area}}</p>
+  <p>Order: {{.OrderID}}</p>
+</body>
+</html>
+{{end}}

@@ -57,12 +57,60 @@ func TestUnknownPhoneAndWrongPasswordShareAuthenticationError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	_, wrongPasswordErr := store.Authenticate("0911223344", "wrong-password")
 	_, unknownPhoneErr := store.Authenticate("0911999999", "wrong-password")
 	if !errors.Is(wrongPasswordErr, ErrInvalidCredentials) ||
 		!errors.Is(unknownPhoneErr, ErrInvalidCredentials) ||
 		wrongPasswordErr != unknownPhoneErr {
 		t.Fatalf("wrong-password error = %v, unknown-phone error = %v", wrongPasswordErr, unknownPhoneErr)
+	}
+}
+
+func TestEmailAndNotificationPreferencesAreOptionalAndPrivate(t *testing.T) {
+	store, err := NewMemoryStore([]Seed{{
+		ID:                      "customer-1",
+		Phone:                   "0911223344",
+		Role:                    RoleCustomer,
+		Password:                "test-password",
+		Email:                   "customer@example.test",
+		NotificationPreferences: map[string]bool{"order.confirmed": false},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	customer, err := store.ByID("customer-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if customer.WantsNotification("order.confirmed") || !customer.WantsNotification("order.delivered") {
+		t.Fatal("notification preference override or default is incorrect")
+	}
+	customer.NotificationPreferences["order.confirmed"] = true
+	stored, err := store.ByID("customer-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.WantsNotification("order.confirmed") {
+		t.Fatal("caller mutation changed stored notification preferences")
+	}
+	encoded, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), stored.Email) || strings.Contains(string(encoded), "NotificationPreferences") {
+		t.Fatalf("private notification settings leaked in user JSON: %s", encoded)
+	}
+}
+
+func TestUserSeedRejectsMalformedEmail(t *testing.T) {
+	_, err := NewMemoryStore([]Seed{{
+		ID:       "customer-1",
+		Phone:    "0911223344",
+		Role:     RoleCustomer,
+		Password: "test-password",
+		Email:    "customer@example.test\r\nBcc:attacker@example.test",
+	}})
+	if err == nil {
+		t.Fatal("malformed email seed was accepted")
 	}
 }

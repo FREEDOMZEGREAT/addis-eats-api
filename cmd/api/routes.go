@@ -15,11 +15,13 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/health", app.health)
 	mux.HandleFunc("GET /api/v1/dishes", app.listDishes)
 	mux.HandleFunc("GET /api/v1/dishes/{id}", app.showDish)
+	mux.HandleFunc("GET /api/v1/dishes/{id}/image", app.showDishImage)
 	mux.HandleFunc("GET /api/v1/menu", app.listDishes)
 	mux.HandleFunc("GET /api/v1/menu/{id}", app.showDish)
 
 	mux.Handle("POST /api/v1/dishes", app.withRole(http.HandlerFunc(app.createDish), user.RoleRestaurant))
 	mux.Handle("PATCH /api/v1/dishes/{id}", app.withRole(http.HandlerFunc(app.updateDish), user.RoleRestaurant))
+	mux.Handle("POST /api/v1/dishes/{id}/image", app.withRole(http.HandlerFunc(app.uploadDishImage), user.RoleRestaurant))
 	mux.HandleFunc("POST /api/v1/auth/login", app.login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", app.refresh)
 	mux.Handle("POST /api/v1/orders", app.withRole(http.HandlerFunc(app.createOrder), user.RoleCustomer))

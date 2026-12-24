@@ -102,6 +102,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Location", "/api/v1/orders/"+o.ID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
+	app.notifyOrderConfirmation(o)
 }
 
 // showOrder godoc

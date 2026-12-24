@@ -59,10 +59,29 @@ func (s *MemoryStore) Update(dish Dish) (Dish, error) {
 			s.dishes[i].Name = dish.Name
 			s.dishes[i].PriceSantim = dish.PriceSantim
 			s.dishes[i].IsFasting = dish.IsFasting
+			s.dishes[i].ImageKey = dish.ImageKey
+			s.dishes[i].ImageType = dish.ImageType
+			s.dishes[i].ImageURL = dish.ImageURL
 			return s.dishes[i], nil
 		}
 	}
 	return Dish{}, ErrNotFound
+}
+
+func (s *MemoryStore) SetImage(id, ownerID, key, contentType, imageURL string) (Dish, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.dishes {
+		if s.dishes[i].ID != id || s.dishes[i].OwnerID != ownerID {
+			continue
+		}
+		oldKey := s.dishes[i].ImageKey
+		s.dishes[i].ImageKey = key
+		s.dishes[i].ImageType = contentType
+		s.dishes[i].ImageURL = imageURL
+		return s.dishes[i], oldKey, nil
+	}
+	return Dish{}, "", ErrNotFound
 }
 
 func (s *MemoryStore) All() ([]Dish, error) {
@@ -147,7 +166,7 @@ func (s *MemoryStore) ETag(q Query) string {
 	h := sha256.New()
 	h.Write([]byte(fmt.Sprintf("%d-%d-%s", total, len(dishes), q.OwnerID)))
 	for _, d := range dishes {
-		h.Write([]byte(fmt.Sprintf("%s:%s:%d:%t;", d.ID, d.Name, d.PriceSantim, d.IsFasting)))
+		h.Write([]byte(fmt.Sprintf("%s:%s:%d:%t:%s:%s;", d.ID, d.Name, d.PriceSantim, d.IsFasting, d.ImageKey, d.ImageType)))
 	}
 
 	return fmt.Sprintf(`W/"%x"`, h.Sum(nil)[:8])

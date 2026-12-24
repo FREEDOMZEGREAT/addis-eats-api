@@ -181,6 +181,8 @@ definitions:
     properties:
       id:
         type: string
+      image_url:
+        type: string
       is_fasting:
         type: boolean
       name:
@@ -425,6 +427,91 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a dish owned by the authenticated restaurant
+      tags:
+      - dishes
+  /api/v1/dishes/{id}/image:
+    get:
+      description: Serves the current image for a dish.
+      parameters:
+      - description: Dish ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Image version returned in image_url
+        in: query
+        name: v
+        type: string
+      produces:
+      - image/jpeg
+      - image/png
+      - image/webp
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Get a dish image
+      tags:
+      - dishes
+    post:
+      consumes:
+      - multipart/form-data
+      description: Only the owning restaurant may upload a JPEG, PNG, or WebP image.
+        Maximum request size is 5 MiB.
+      parameters:
+      - description: Dish ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Dish image
+        in: formData
+        name: image
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload an image for a dish
       tags:
       - dishes
   /api/v1/health:

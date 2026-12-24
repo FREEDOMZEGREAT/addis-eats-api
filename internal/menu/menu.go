@@ -13,6 +13,9 @@ type Dish struct {
 	PriceSantim int    `json:"price_santim"`
 	IsFasting   bool   `json:"is_fasting"`
 	CostSantim  int    `json:"-"` // Excluded from JSON output
+	ImageKey    string `json:"-"`
+	ImageType   string `json:"-"`
+	ImageURL    string `json:"image_url,omitempty"`
 }
 type Query struct {
 	Sort    string
@@ -34,4 +37,5 @@ type DishStore interface {
 	DishReader
 	Create(dish *Dish) error
 	Update(dish Dish) (Dish, error)
+	SetImage(id, ownerID, key, contentType, imageURL string) (Dish, string, error)
 }

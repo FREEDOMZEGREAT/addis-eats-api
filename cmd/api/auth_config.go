@@ -18,9 +18,11 @@ func seededUsersFromEnv() ([]user.Seed, error) {
 		{"SEED_COURIER_PHONE", "SEED_COURIER_PASSWORD"},
 		{"SEED_RESTAURANT_PHONE", "SEED_RESTAURANT_PASSWORD"},
 	}
+	emailNames := []string{"SEED_CUSTOMER_EMAIL", "SEED_COURIER_EMAIL", "SEED_RESTAURANT_EMAIL"}
 	for i, names := range envNames {
 		seeds[i].Phone = os.Getenv(names[0])
 		seeds[i].Password = os.Getenv(names[1])
+		seeds[i].Email = os.Getenv(emailNames[i])
 		if seeds[i].Phone == "" || seeds[i].Password == "" {
 			return nil, fmt.Errorf("%s and %s must be set", names[0], names[1])
 		}

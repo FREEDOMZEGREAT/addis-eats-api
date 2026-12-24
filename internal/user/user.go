@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"strings"
 	"sync"
 
@@ -41,10 +42,12 @@ func (Phone) LogValue() slog.Value {
 }
 
 type User struct {
-	ID           string `json:"id"`
-	Phone        Phone  `json:"-"`
-	Role         Role   `json:"role"`
-	passwordHash []byte
+	ID                      string          `json:"id"`
+	Phone                   Phone           `json:"-"`
+	Role                    Role            `json:"role"`
+	Email                   string          `json:"-"`
+	NotificationPreferences map[string]bool `json:"-"`
+	passwordHash            []byte
 }
 
 func (u User) LogValue() slog.Value {
@@ -63,10 +66,12 @@ func (u User) GoString() string {
 }
 
 type Seed struct {
-	ID       string
-	Phone    string
-	Role     Role
-	Password string
+	ID                      string
+	Phone                   string
+	Role                    Role
+	Password                string
+	Email                   string
+	NotificationPreferences map[string]bool
 }
 
 type Store interface {
@@ -102,6 +107,9 @@ func NewMemoryStore(seeds []Seed) (*MemoryStore, error) {
 			len(seed.Password) < 8 || len(seed.Password) > 72 {
 			return nil, errors.New("invalid user seed")
 		}
+		if seed.Email != "" && !validEmail(seed.Email) {
+			return nil, errors.New("invalid user seed email")
+		}
 		if _, exists := store.byPhone[phone]; exists {
 			return nil, errors.New("duplicate seeded user phone")
 		}
@@ -112,7 +120,14 @@ func NewMemoryStore(seeds []Seed) (*MemoryStore, error) {
 		if err != nil {
 			return nil, fmt.Errorf("hash seeded user password: %w", err)
 		}
-		u := User{ID: seed.ID, Phone: Phone(phone), Role: seed.Role, passwordHash: hash}
+		u := User{
+			ID:                      seed.ID,
+			Phone:                   Phone(phone),
+			Role:                    seed.Role,
+			Email:                   seed.Email,
+			NotificationPreferences: clonePreferences(seed.NotificationPreferences),
+			passwordHash:            hash,
+		}
 		store.byPhone[phone] = u
 		store.byID[u.ID] = u
 	}
@@ -164,5 +179,32 @@ func NormalizePhone(phone string) string {
 
 func clone(u User) User {
 	u.passwordHash = append([]byte(nil), u.passwordHash...)
+	u.NotificationPreferences = clonePreferences(u.NotificationPreferences)
 	return u
+}
+
+func clonePreferences(preferences map[string]bool) map[string]bool {
+	if preferences == nil {
+		return nil
+	}
+	cloned := make(map[string]bool, len(preferences))
+	for key, enabled := range preferences {
+		cloned[key] = enabled
+	}
+	return cloned
+}
+
+func (u User) WantsNotification(template string) bool {
+	if enabled, configured := u.NotificationPreferences[template]; configured {
+		return enabled
+	}
+	return true
+}
+
+func validEmail(value string) bool {
+	if strings.ContainsAny(value, "\r\n") {
+		return false
+	}
+	address, err := mail.ParseAddress(value)
+	return err == nil && address.Address == value
 }

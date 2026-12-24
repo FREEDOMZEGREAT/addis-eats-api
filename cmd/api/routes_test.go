@@ -11,7 +11,9 @@ import (
 
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/notify"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/storage"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
 
@@ -207,6 +209,7 @@ func newTestApplication(t *testing.T) *application {
 		Phone:    "0911223344",
 		Role:     user.RoleCustomer,
 		Password: "test-password",
+		Email:    "customer@example.test",
 	}, {
 		ID:       "test-customer-2",
 		Phone:    "0911333444",
@@ -238,12 +241,26 @@ func newTestApplication(t *testing.T) *application {
 	if err != nil {
 		t.Fatal(err)
 	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	notifier := notify.NewLogNotifier(logger)
+	dispatcher, err := notify.NewDispatcherWithPolicy(notifier, logger, 4, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := storage.NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &application{
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		dishes: menu.NewMemoryStore(),
-		orders: order.NewMemoryStore(),
-		users:  users,
-		auth:   authService,
+		logger:     logger,
+		dishes:     menu.NewMemoryStore(),
+		orders:     order.NewMemoryStore(),
+		users:      users,
+		auth:       authService,
+		files:      files,
+		notifier:   notifier,
+		dispatcher: dispatcher,
+		config:     config{maxUploadBytes: defaultMaxUploadBytes},
 	}
 }
 
