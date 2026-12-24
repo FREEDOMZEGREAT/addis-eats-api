@@ -109,6 +109,7 @@ func (app *application) patchOrder(w http.ResponseWriter, r *http.Request) {
 		app.handleError(w, r, err)
 		return
 	}
+	app.publishOrderStatus(r, updatedOrder)
 
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, envelope{"data": updatedOrder})

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -49,6 +51,7 @@ type statusWriter struct {
 	written     int
 	userID      string
 	role        string
+	hijacked    bool
 }
 
 func (sw *statusWriter) WriteHeader(code int) {
@@ -69,12 +72,33 @@ func (sw *statusWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
+func (sw *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := sw.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("response writer does not support connection hijacking")
+	}
+	conn, rw, err := hijacker.Hijack()
+	if err == nil {
+		sw.hijacked = true
+	}
+	return conn, rw, err
+}
+
+func (sw *statusWriter) Unwrap() http.ResponseWriter {
+	return sw.ResponseWriter
+}
+
 func (app *application) recoverPanic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		start := time.Now()
 		defer func() {
 			if recovered := recover(); recovered != nil {
+				if sw.hijacked {
+					app.logger.With("request_id", sw.Header().Get("X-Request-Id")).
+						Error("panic in hijacked connection", "err", fmt.Sprint(recovered))
+					return
+				}
 				sw.Header().Set("Connection", "close")
 				requestID := sw.Header().Get("X-Request-Id")
 				ctx := context.WithValue(r.Context(), requestIDKey, requestID)

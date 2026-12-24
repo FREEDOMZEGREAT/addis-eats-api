@@ -15,6 +15,9 @@
 | GET | /api/v1/orders | 200 |
 | GET | /api/v1/orders/{id} | 200 |
 | PATCH | /api/v1/orders/{id} | 200 |
+| POST | /api/v1/stream/ticket | 201 |
+| GET (WebSocket) | /api/v1/orders/{id}/stream?ticket=... | 101 |
+| GET | /api/v1/metrics | 200 |
 
 The health endpoint returns plain text `ok`. Other success responses use `{"data": ...}`. Both `/api/v1/menu` and `/api/v1/dishes` expose the menu. Errors use `{"error":{"message":"...","request_id":"..."}}`; validation failures return 422 and include a `fields` object keyed by JSON field name.
 
@@ -35,6 +38,14 @@ Authentication failures return 401; role-level refusals return 403. Requests for
 Malformed JSON and unknown fields return 400. Valid JSON with invalid values (such as an invalid TeleBirr number, an unserved area, or an unknown dish ID) returns 422. Missing resources return 404, and invalid order-status transitions return 409. Unexpected server errors return a generic 500 response and are logged.
 
 Order phone numbers are normalised before validation; for example, `+251 911 223344` is stored as `0911223344`. Order requests require a served area, between 1 and 50 unique dish IDs, and a valid Ethiopian mobile number.
+
+## Real-time order status
+
+Authenticated clients request a single-use stream ticket with `POST /api/v1/stream/ticket`, then open `ws://localhost:8080/api/v1/orders/{id}/stream?ticket=...`. Tickets expire after 30 seconds; they are the only credential allowed in the WebSocket URL. Access and refresh tokens must never be placed there. Tickets are consumed once and bound to the identity and role that requested them. The stream checks order visibility and the configured exact origin allowlist before upgrading.
+
+Order status changes are sent to the customer, assigned courier, and restaurants associated with the order as JSON events, for example `{"type":"order.status","order_id":"...","status":"cooking","updated_at":"..."}`. The stream is best-effort: on reconnect, fetch `GET /api/v1/orders/{id}` to reconcile state. The server allows five connections per user, limits frames to 32 KiB, sends a heartbeat every 30 seconds, and closes sockets after 30 minutes. Slow clients are disconnected instead of blocking other broadcasts.
+
+`GET /api/v1/metrics` requires authentication and reports open connections, total slow-client drops, and queued messages. Tickets and the hub are in-memory and process-local; they reset on restart, and updates are not relayed between server instances. Multi-instance delivery needs shared pub/sub (for example Redis or NATS). The browser WebSocket API cannot set an Authorization header, so obtain the short-lived ticket over authenticated HTTPS first. Use WSS in production.
 
 ## Middleware
 

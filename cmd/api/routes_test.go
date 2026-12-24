@@ -12,6 +12,7 @@ import (
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/stream"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
 
@@ -239,11 +240,13 @@ func newTestApplication(t *testing.T) *application {
 		t.Fatal(err)
 	}
 	return &application{
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		dishes: menu.NewMemoryStore(),
-		orders: order.NewMemoryStore(),
-		users:  users,
-		auth:   authService,
+		logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		dishes:  menu.NewMemoryStore(),
+		orders:  order.NewMemoryStore(),
+		users:   users,
+		auth:    authService,
+		hub:     stream.NewHub(),
+		tickets: stream.NewTicketStore(),
 	}
 }
 

@@ -11,16 +11,19 @@ import (
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/auth"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/menu"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/order"
+	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/stream"
 	"github.com/FREEDOMZEGREAT/addis-eats-api/internal/user"
 )
 
 type application struct {
-	logger *slog.Logger
-	config config
-	dishes menu.DishStore
-	orders order.Store
-	users  user.Store
-	auth   *auth.Service
+	logger  *slog.Logger
+	config  config
+	dishes  menu.DishStore
+	orders  order.Store
+	users   user.Store
+	auth    *auth.Service
+	hub     *stream.Hub
+	tickets *stream.TicketStore
 }
 
 type config struct {
@@ -69,10 +72,12 @@ func main() {
 		config: config{
 			origins: parseOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
 		},
-		dishes: menu.NewMemoryStore(),
-		orders: order.NewMemoryStore(),
-		users:  users,
-		auth:   authService,
+		dishes:  menu.NewMemoryStore(),
+		orders:  order.NewMemoryStore(),
+		users:   users,
+		auth:    authService,
+		hub:     stream.NewHub(),
+		tickets: stream.NewTicketStore(),
 	}
 
 	srv := &http.Server{
